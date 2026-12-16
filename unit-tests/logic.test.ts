@@ -3,7 +3,6 @@ import {
   buildHierarchy,
   buildTagViews,
   likelyImportedReasons,
-  resolveParent,
 } from "../src/backend/logic/categorize";
 import { LibraryIndex } from "../src/backend/logic/libraryIndex";
 import {
