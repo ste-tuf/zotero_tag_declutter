@@ -5,8 +5,10 @@
   "description": "__description__",
   "author": "__author__",
   "icons": {
-    "48": "content/icons/favicon@0.5x.png",
-    "96": "content/icons/favicon.png"
+    "16": "content/icons/icon-16.png",
+    "32": "content/icons/icon-32.png",
+    "48": "content/icons/icon-48.png",
+    "96": "content/icons/icon-96.png"
   },
   "applications": {
     "zotero": {
