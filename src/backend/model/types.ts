@@ -39,6 +39,11 @@ export interface TagCategory {
   protected: boolean;
   builtin?: BuiltinCategory;
   description?: string;
+  /**
+   * "Show top level in sidebar" (ADR 0004): list each distinct first level
+   * of the category's tag names (`@SR-PrEP`) under it in the left pane.
+   */
+  showTopLevel?: boolean;
 }
 
 export type CategoryRuleKind =
