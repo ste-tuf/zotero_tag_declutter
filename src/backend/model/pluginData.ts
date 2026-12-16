@@ -168,6 +168,7 @@ export function parsePluginData(json: unknown): PluginData {
           ? c.builtin
           : undefined,
       description: optStr(c.description, `categories[${i}].description`),
+      showTopLevel: c.showTopLevel === true ? true : undefined,
     };
   });
   const catIds = new Set(categories.map((c) => c.id));
