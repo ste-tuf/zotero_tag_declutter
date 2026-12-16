@@ -166,6 +166,10 @@ body,
   flex-direction: column;
   gap: 8px;
 }
+.td-row-flex.td-sep {
+  flex-direction: row;
+  align-items: center;
+}
 .td-small-text {
   font-size: 12px;
   color: var(--td-text-2);
@@ -895,7 +899,7 @@ kbd {
   background: var(--td-border);
 }
 .td-progress {
-  width: 220px;
+  width: 160px;
   height: 6px;
   border-radius: 3px;
   background: var(--td-border);

@@ -25,7 +25,9 @@
     "test:zotero": "zotero-plugin test",
     "test": "vitest run",
     "lint:check": "prettier --check . && eslint .",
-    "lint:fix": "prettier --write . && eslint . --fix"
+    "lint:fix": "prettier --write . && eslint . --fix",
+    "preview": "node scripts/preview.mjs",
+    "preview:snapshots": "node scripts/preview.mjs --snapshots"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

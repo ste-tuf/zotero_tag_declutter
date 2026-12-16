@@ -28,10 +28,13 @@ export type H = <K extends keyof HTMLElementTagNameMap>(
 export function makeH(doc: Document): H {
   return (tag, props, ...children) => {
     const el = doc.createElement(tag);
+    let value: unknown;
     if (props) {
       for (const [k, v] of Object.entries(props)) {
         if (v === undefined || v === null || v === false) continue;
-        if (k.startsWith("on") && typeof v === "function") {
+        if (k === "value") {
+          value = v; // after the children: a <select> needs its options first
+        } else if (k.startsWith("on") && typeof v === "function") {
           el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
         } else if (PROPS.has(k)) {
           (el as unknown as Record<string, unknown>)[k] = v;
@@ -43,6 +46,11 @@ export function makeH(doc: Document): H {
       }
     }
     append(doc, el, children);
+    if (value !== undefined) {
+      (el as unknown as { value: unknown }).value = value;
+      if (tag === "input" || tag === "option")
+        el.setAttribute("value", String(value));
+    }
     return el;
   };
 }

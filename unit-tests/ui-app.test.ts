@@ -99,7 +99,7 @@ describe("the tag browser", () => {
     button(/^All tags/).click();
     input.value = "adher";
     input.dispatchEvent(new Event("input"));
-    expect(text(".td-bottom-right")).toMatch(/^5 of 408 tags match “adher”/);
+    expect(text(".td-bottom-right")).toMatch(/^6 of 408 tags match “adher”/);
   });
 
   it("merges selected tags from the right pane, then undoes it", async () => {

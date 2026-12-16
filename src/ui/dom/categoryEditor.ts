@@ -458,6 +458,7 @@ export class CategoryEditor {
           {
             class: "td-select",
             "aria-label": "Rule kind",
+            value: r.kind,
             onchange: (e: Event) =>
               update({
                 kind: (e.target as HTMLSelectElement).value as CategoryRuleKind,
