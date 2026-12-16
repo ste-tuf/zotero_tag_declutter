@@ -7,8 +7,10 @@ export default defineConfig({
   name: pkg.config.addonName,
   id: pkg.config.addonID,
   namespace: pkg.config.addonRef,
-  // Local plugin: no update server.
-  updateURL: "",
+  // Local plugin: no update server. Zotero refuses to install an XPI whose
+  // update_url is not a valid URL (an empty string fails), so point it at
+  // localhost: Zotero's update check then fails quietly.
+  updateURL: "https://localhost/tag-declutter/update.json",
 
   build: {
     assets: ["addon/**/*.*"],
