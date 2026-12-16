@@ -187,28 +187,27 @@ export function knownPrefixes(data: PluginData): string[] {
 }
 
 /**
- * Parent Tag: manual value wins; otherwise, only for prefixed tags, the part
- * before the last `/` (`#HIV/PrEP` -> `#HIV`). Unprefixed `/` are MeSH
- * qualifiers and are not hierarchy (ADR 0002).
+ * Parent Tag: manual value wins; otherwise the part before the last `/`, in
+ * every name (`Methods/RCT` -> `Methods`, `@SR-PrEP/Outcomes` -> `@SR-PrEP`).
+ * ADR 0002.
  */
 export function resolveParent(
   data: PluginData,
   tag: string,
-  prefixes: string[] = knownPrefixes(data),
 ): { parent: string | null; source: "manual" | "path" | null } {
   const meta = data.tagMeta[tag];
   if (meta && meta.parent !== undefined)
     return { parent: meta.parent, source: "manual" };
-  const prefixed =
-    /^[#@_]/.test(tag) || prefixes.some((p) => tag.startsWith(p));
-  if (!prefixed) return { parent: null, source: null };
-  const cut = tag.lastIndexOf("/");
-  if (cut <= 0) return { parent: null, source: null };
-  const parent = tag.slice(0, cut);
-  // `@Proj/` alone is a project prefix, not a parent
-  if (prefixes.includes(parent + "/") || /^[#@_]*$/.test(parent))
-    return { parent: null, source: null };
-  return { parent, source: "path" };
+  const parent = pathParent(tag);
+  return parent ? { parent, source: "path" } : { parent: null, source: null };
+}
+
+/** The path before the last `/`, or null if there is none. */
+export function pathParent(name: string): string | null {
+  const cut = name.lastIndexOf("/");
+  if (cut <= 0) return null;
+  const parent = name.slice(0, cut);
+  return /^[#@_]*$/.test(parent) ? null : parent;
 }
 
 /** Is this name a recorded Synonym? Returns its Preferred Label. */
@@ -228,7 +227,6 @@ export function buildTagViews(
   data: PluginData,
   index: LibraryIndex,
 ): Map<string, TagView> {
-  const prefixes = knownPrefixes(data);
   const protectedCats = new Set(
     data.categories.filter((c) => c.protected).map((c) => c.id),
   );
@@ -244,7 +242,7 @@ export function buildTagViews(
       likelyImported: reasons.length > 0,
     });
     const proj = resolveProject(data, t.name);
-    const par = resolveParent(data, t.name, prefixes);
+    const par = resolveParent(data, t.name);
     out.set(t.name, {
       name: t.name,
       itemCount: t.items.size,
@@ -293,11 +291,7 @@ export function buildHierarchy(
       !parentOf.has(parent)
     ) {
       node(parent);
-      const cut = parent.lastIndexOf("/");
-      const grand =
-        cut > 0 && !/^[#@_]*$/.test(parent.slice(0, cut))
-          ? parent.slice(0, cut)
-          : null;
+      const grand = pathParent(parent);
       parentOf.set(parent, grand);
       parent = grand;
     }
