@@ -724,6 +724,9 @@ kbd {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* as Zotero's .virtualized-table-container > div */
+  overflow: hidden;
+  position: relative;
 }
 .td-zt > .virtualized-table {
   flex: 1;
@@ -988,6 +991,7 @@ kbd {
 }
 .td-menu {
   position: absolute;
+  outline: none;
   min-width: 200px;
   background: var(--td-surface);
   border: 1px solid var(--td-input-border);
@@ -1007,8 +1011,10 @@ kbd {
   border-radius: 5px;
   cursor: pointer;
 }
+/* :focus-visible, not :focus: the menu opened by the mouse must not show an
+   item as highlighted that the mouse is not on */
 .td-menu-item:hover:not([disabled]),
-.td-menu-item:focus {
+.td-menu-item:focus-visible {
   background: var(--td-accent);
   color: var(--td-on-accent);
   outline: none;
@@ -1021,7 +1027,7 @@ kbd {
   color: var(--td-danger);
 }
 .td-menu-item.td-danger:hover,
-.td-menu-item.td-danger:focus {
+.td-menu-item.td-danger:focus-visible {
   background: var(--td-danger);
   color: #fff;
 }
