@@ -145,6 +145,13 @@ export interface EmbeddingStatus {
   lastError: string | null;
 }
 
+/** Is the tag in this category? `null` = in no category. */
+function inCategory(v: TagView, categoryId: string | null): boolean {
+  return categoryId === null
+    ? v.categoryIds.length === 0
+    : v.categoryIds.includes(categoryId);
+}
+
 export class TagDeclutterService {
   private data: PluginData = defaultPluginData();
   private history: HistoryEntry[] = [];
@@ -272,7 +279,7 @@ export class TagDeclutterService {
     const text = q.text?.toLowerCase();
     let out = [...this.views.values()].filter((v) => {
       if (text && !v.name.toLowerCase().includes(text)) return false;
-      if (q.categoryId !== undefined && v.categoryId !== q.categoryId)
+      if (q.categoryId !== undefined && !inCategory(v, q.categoryId))
         return false;
       if (q.projectId !== undefined && v.projectId !== q.projectId)
         return false;
@@ -291,6 +298,11 @@ export class TagDeclutterService {
           )
         : out.sort((a, b) => a.name.localeCompare(b.name));
     return out;
+  }
+
+  /** The tag's categories as one comparable string. */
+  private categoryKey(name: string): string {
+    return (this.views.get(name)?.categoryIds ?? []).join("\n");
   }
 
   getTag(name: string): TagView | undefined {
@@ -313,12 +325,12 @@ export class TagDeclutterService {
     for (const c of this.data.categories) s.byCategory[c.id] = 0;
     for (const v of this.views.values()) {
       s.tags++;
-      if (v.categoryId)
-        s.byCategory[v.categoryId] = (s.byCategory[v.categoryId] ?? 0) + 1;
-      else s.uncategorised++;
+      for (const id of v.categoryIds)
+        s.byCategory[id] = (s.byCategory[id] ?? 0) + 1;
+      if (!v.categoryIds.length) s.uncategorised++;
       if (
         v.likelyImportedReasons.length &&
-        !(v.categoryId && importedIds.has(v.categoryId))
+        !v.categoryIds.some((id) => importedIds.has(id))
       ) {
         s.likelyImportedOutsideImported++;
       }
@@ -441,8 +453,10 @@ export class TagDeclutterService {
       d.categories = d.categories.filter((c) => c.id !== id);
       d.rules = d.rules.filter((r) => r.categoryId !== id);
       for (const [tag, m] of Object.entries(d.tagMeta)) {
-        if (m.categoryId === id) {
-          delete m.categoryId;
+        if (!m.categoryIds?.includes(id)) continue;
+        m.categoryIds = m.categoryIds.filter((c) => c !== id);
+        if (!m.categoryIds.length) {
+          delete m.categoryIds;
           cleanMeta(d, tag);
         }
       }
@@ -528,25 +542,25 @@ export class TagDeclutterService {
         likelyImported: reasons.length > 0,
       };
       const soloRules = { ...trial, rules: [full], tagMeta: {} };
-      if (resolveCategory(soloRules, t.name, ctx).categoryId)
+      if (resolveCategory(soloRules, t.name, ctx).categoryIds.length)
         matches.push(t.name);
-      const after = resolveCategory(trial, t.name, ctx).categoryId;
-      if (after !== (this.views.get(t.name)?.categoryId ?? null))
+      const after = resolveCategory(trial, t.name, ctx).categoryIds;
+      if (after.join("\n") !== this.categoryKey(t.name))
         wouldChange.push(t.name);
     }
     return { matches: matches.sort(), wouldChange: wouldChange.sort() };
   }
 
-  /** Manual Tag Category (wins over rules). `null` = "no category". */
-  async assignCategory(
-    tags: string[],
-    categoryId: string | null,
-  ): Promise<void> {
-    if (categoryId && !this.data.categories.some((c) => c.id === categoryId)) {
-      throw new Error(`Unknown category ${categoryId}`);
-    }
+  /**
+   * Manual Tag Categories: the tag's full list, which wins over every rule.
+   * `[]` = "no category".
+   */
+  async assignCategory(tags: string[], categoryIds: string[]): Promise<void> {
+    for (const id of categoryIds)
+      if (!this.data.categories.some((c) => c.id === id))
+        throw new Error(`Unknown category ${id}`);
     await this.mutateData((d) =>
-      tags.forEach((t) => setMeta(d, t, { categoryId })),
+      tags.forEach((t) => setMeta(d, t, { categoryIds: [...categoryIds] })),
     );
   }
 
@@ -555,7 +569,7 @@ export class TagDeclutterService {
     await this.mutateData((d) =>
       tags.forEach((t) => {
         if (d.tagMeta[t]) {
-          delete d.tagMeta[t].categoryId;
+          delete d.tagMeta[t].categoryIds;
           cleanMeta(d, t);
         }
       }),
@@ -700,7 +714,7 @@ export class TagDeclutterService {
         "the tags belong to different Projects; the Preferred Label keeps one",
       );
     const cats = new Set(
-      [...sources, label].map((t) => this.views.get(t)?.categoryId ?? null),
+      [...sources, label].map((t) => this.categoryKey(t)),
     );
     if (cats.size > 1) warnings.push("the tags are in different categories");
     const items = new Set<number>();
@@ -1110,9 +1124,10 @@ export class TagDeclutterService {
     let names = opts.tags ?? [...this.views.keys()];
     if (opts.categoryIds) {
       const cats = new Set(opts.categoryIds);
-      names = names.filter((n) =>
-        cats.has(this.views.get(n)?.categoryId ?? null),
-      );
+      names = names.filter((n) => {
+        const ids = this.views.get(n)?.categoryIds ?? [];
+        return ids.length ? ids.some((id) => cats.has(id)) : cats.has(null);
+      });
     }
     if (opts.projectId !== undefined) {
       names = names.filter(
@@ -1155,7 +1170,10 @@ export class TagDeclutterService {
         (opts.meaningScope ?? "non-imported") === "all"
           ? names
           : names.filter(
-              (n) => !importedIds.has(this.views.get(n)?.categoryId ?? ""),
+              (n) =>
+                !(this.views.get(n)?.categoryIds ?? []).some((id) =>
+                  importedIds.has(id),
+                ),
             );
       const vecs = await this.vectorsFor(meaningNames, ctl);
       await meaningPairs(meaningNames, vecs, pairs, opts.meaning, ctl);
