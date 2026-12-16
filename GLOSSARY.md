@@ -27,10 +27,14 @@ A user-defined research project or review that a tag can belong to (at most one)
 _Avoid_: Scope, sub-library, collection (a collection is only what a Project may link to)
 
 **Parent Tag**:
-The broader tag directly above a tag in the user's topic hierarchy. For prefixed tags, a `/` in the name (`#HIV/PrEP`) also expresses it.
+The broader Topic Tag directly above a Topic Tag. For prefixed tags, a `/` in the name (`#HIV/PrEP`) also expresses it.
 _Avoid_: Broader term, folder
 
 ### Default categories
+
+**Topic Tag**:
+A tag about what an item is about. It is the default: every tag is a Topic Tag unless a Category Rule or the user puts it in another Tag Category.
+_Avoid_: Uncategorised, subject tag, keyword
 
 **Imported Tag**:
 A tag that arrived with a record's metadata from a bibliographic database (e.g. MeSH, Emtree, author keywords), not chosen by the user. The default Imported category is recognised by rules, not only by Zotero's automatic flag.
