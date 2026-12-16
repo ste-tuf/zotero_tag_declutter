@@ -1,4 +1,6 @@
 import { Backend } from "./backend/zotero/createBackend";
+import { addMenuItem, removeMenuItem } from "./ui/zotero/menu";
+import { closeTagDeclutterWindow } from "./ui/zotero/openWindow";
 import { initLocale } from "./utils/locale";
 import { createZToolkit } from "./utils/ztoolkit";
 
@@ -24,17 +26,20 @@ async function onStartup() {
   addon.data.initialized = true;
 }
 
-async function onMainWindowLoad(_win: _ZoteroTypes.MainWindow): Promise<void> {
+async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
   // Create ztoolkit for every window
   addon.data.ztoolkit = createZToolkit();
-  // UI: register the menu item that opens the Tag Declutter window here.
+  addMenuItem(win);
 }
 
-async function onMainWindowUnload(_win: Window): Promise<void> {
+async function onMainWindowUnload(win: Window): Promise<void> {
+  removeMenuItem(win);
   ztoolkit.unregisterAll();
 }
 
 function onShutdown(): void {
+  closeTagDeclutterWindow();
+  for (const win of Zotero.getMainWindows()) removeMenuItem(win);
   ztoolkit.unregisterAll();
   void addon.api?.dispose();
   addon.api = null;
