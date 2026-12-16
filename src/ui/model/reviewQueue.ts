@@ -96,7 +96,8 @@ export class ReviewQueue {
   labelChoice: LabelChoice = "suggested";
   otherLabel = "";
 
-  private abort: AbortController | null = null;
+  /** The run in progress; set `aborted` to cancel it. */
+  private abort: { aborted: boolean } | null = null;
 
   constructor(private svc: TagDeclutterService) {}
 
@@ -116,27 +117,27 @@ export class ReviewQueue {
     onProgress?: (phase: string, done: number, total: number) => void,
   ): Promise<void> {
     this.cancel();
-    const ac = new AbortController();
+    const ac = { aborted: false };
     this.abort = ac;
     this.status = "running";
     this.error = null;
     this.progress = null;
-    const ctl: WorkControl = {
-      signal: ac.signal,
-      onProgress: (phase, done, total) => {
-        this.progress = { phase, done, total };
-        onProgress?.(phase, done, total);
-      },
-    };
     try {
+      const ctl: WorkControl = {
+        signal: ac,
+        onProgress: (phase, done, total) => {
+          this.progress = { phase, done, total };
+          onProgress?.(phase, done, total);
+        },
+      };
       const groups = await this.svc.findSimilar(opts, ctl);
-      if (ac.signal.aborted) return;
+      if (ac.aborted) return;
       this.items = groups.map((group) => ({ group }));
       this.pos = 0;
       this.status = "done";
       this.resetChoices();
     } catch (e) {
-      if (ac.signal.aborted) return;
+      if (ac.aborted) return;
       this.status = "error";
       this.error = (e as Error).message;
     } finally {
@@ -147,7 +148,7 @@ export class ReviewQueue {
 
   cancel(): void {
     if (this.abort) {
-      this.abort.abort();
+      this.abort.aborted = true;
       this.abort = null;
       if (this.status === "running") this.status = "idle";
     }
