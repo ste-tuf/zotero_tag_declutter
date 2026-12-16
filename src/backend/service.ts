@@ -3,9 +3,10 @@ import {
   buildTagViews,
   knownPrefixes,
   resolveCategory,
+  tooDeep,
+  withDescendants,
   likelyImportedReasons,
   validateRule,
-  wouldCreateCycle,
 } from "./logic/categorize";
 import {
   countItems,
@@ -145,6 +146,13 @@ export interface EmbeddingStatus {
   lastError: string | null;
 }
 
+/** Is the tag in this category? `null` = in no category. */
+function inCategory(v: TagView, categoryId: string | null): boolean {
+  return categoryId === null
+    ? v.categoryIds.length === 0
+    : v.categoryIds.includes(categoryId);
+}
+
 export class TagDeclutterService {
   private data: PluginData = defaultPluginData();
   private history: HistoryEntry[] = [];
@@ -272,7 +280,7 @@ export class TagDeclutterService {
     const text = q.text?.toLowerCase();
     let out = [...this.views.values()].filter((v) => {
       if (text && !v.name.toLowerCase().includes(text)) return false;
-      if (q.categoryId !== undefined && v.categoryId !== q.categoryId)
+      if (q.categoryId !== undefined && !inCategory(v, q.categoryId))
         return false;
       if (q.projectId !== undefined && v.projectId !== q.projectId)
         return false;
@@ -291,6 +299,11 @@ export class TagDeclutterService {
           )
         : out.sort((a, b) => a.name.localeCompare(b.name));
     return out;
+  }
+
+  /** The tag's categories as one comparable string. */
+  private categoryKey(name: string): string {
+    return (this.views.get(name)?.categoryIds ?? []).join("\n");
   }
 
   getTag(name: string): TagView | undefined {
@@ -313,12 +326,12 @@ export class TagDeclutterService {
     for (const c of this.data.categories) s.byCategory[c.id] = 0;
     for (const v of this.views.values()) {
       s.tags++;
-      if (v.categoryId)
-        s.byCategory[v.categoryId] = (s.byCategory[v.categoryId] ?? 0) + 1;
-      else s.uncategorised++;
+      for (const id of v.categoryIds)
+        s.byCategory[id] = (s.byCategory[id] ?? 0) + 1;
+      if (!v.categoryIds.length) s.uncategorised++;
       if (
         v.likelyImportedReasons.length &&
-        !(v.categoryId && importedIds.has(v.categoryId))
+        !v.categoryIds.some((id) => importedIds.has(id))
       ) {
         s.likelyImportedOutsideImported++;
       }
@@ -441,8 +454,10 @@ export class TagDeclutterService {
       d.categories = d.categories.filter((c) => c.id !== id);
       d.rules = d.rules.filter((r) => r.categoryId !== id);
       for (const [tag, m] of Object.entries(d.tagMeta)) {
-        if (m.categoryId === id) {
-          delete m.categoryId;
+        if (!m.categoryIds?.includes(id)) continue;
+        m.categoryIds = m.categoryIds.filter((c) => c !== id);
+        if (!m.categoryIds.length) {
+          delete m.categoryIds;
           cleanMeta(d, tag);
         }
       }
@@ -528,25 +543,25 @@ export class TagDeclutterService {
         likelyImported: reasons.length > 0,
       };
       const soloRules = { ...trial, rules: [full], tagMeta: {} };
-      if (resolveCategory(soloRules, t.name, ctx).categoryId)
+      if (resolveCategory(soloRules, t.name, ctx).categoryIds.length)
         matches.push(t.name);
-      const after = resolveCategory(trial, t.name, ctx).categoryId;
-      if (after !== (this.views.get(t.name)?.categoryId ?? null))
+      const after = resolveCategory(trial, t.name, ctx).categoryIds;
+      if (after.join("\n") !== this.categoryKey(t.name))
         wouldChange.push(t.name);
     }
     return { matches: matches.sort(), wouldChange: wouldChange.sort() };
   }
 
-  /** Manual Tag Category (wins over rules). `null` = "no category". */
-  async assignCategory(
-    tags: string[],
-    categoryId: string | null,
-  ): Promise<void> {
-    if (categoryId && !this.data.categories.some((c) => c.id === categoryId)) {
-      throw new Error(`Unknown category ${categoryId}`);
-    }
+  /**
+   * Manual Tag Categories: the tag's full list, which wins over every rule.
+   * `[]` = "no category".
+   */
+  async assignCategory(tags: string[], categoryIds: string[]): Promise<void> {
+    for (const id of categoryIds)
+      if (!this.data.categories.some((c) => c.id === id))
+        throw new Error(`Unknown category ${id}`);
     await this.mutateData((d) =>
-      tags.forEach((t) => setMeta(d, t, { categoryId })),
+      tags.forEach((t) => setMeta(d, t, { categoryIds: [...categoryIds] })),
     );
   }
 
@@ -555,7 +570,7 @@ export class TagDeclutterService {
     await this.mutateData((d) =>
       tags.forEach((t) => {
         if (d.tagMeta[t]) {
-          delete d.tagMeta[t].categoryId;
+          delete d.tagMeta[t].categoryIds;
           cleanMeta(d, t);
         }
       }),
@@ -621,22 +636,18 @@ export class TagDeclutterService {
     );
   }
 
-  /** Manual Parent Tag. `null` = no parent; `undefined` = back to the `/` path. */
-  async setParent(
-    tag: string,
-    parent: string | null | undefined,
-  ): Promise<void> {
-    if (parent && wouldCreateCycle(this.views, tag, parent)) {
-      throw new Error(`"${parent}" is below "${tag}": that would make a loop`);
-    }
-    await this.mutateData((d) => {
-      if (parent === undefined) {
-        if (d.tagMeta[tag]) {
-          delete d.tagMeta[tag].parent;
-          cleanMeta(d, tag);
-        }
-      } else setMeta(d, tag, { parent });
-    });
+  /**
+   * Parent Tag is the `/` path in the name (ADR 0005): giving `adherence` the
+   * parent `HIV/PrEP` renames it `HIV/PrEP/adherence`; `null` keeps only the
+   * last segment. A rename, so it is in History and can be undone.
+   */
+  setParent(tag: string, parent: string | null): Promise<HistoryEntry> {
+    if (parent === tag || parent?.startsWith(tag + "/"))
+      return Promise.reject(
+        new Error(`"${parent}" is below "${tag}": that would make a loop`),
+      );
+    const leaf = tag.slice(tag.lastIndexOf("/") + 1);
+    return this.rename(tag, parent ? `${parent}/${leaf}` : leaf);
   }
 
   async setNote(tag: string, note: string): Promise<void> {
@@ -692,6 +703,12 @@ export class TagDeclutterService {
       if (!this.index.has(s)) blocked.push({ tag: s, reason: "tag not found" });
     if (!label.trim())
       blocked.push({ tag: label, reason: "empty Preferred Label" });
+    const deep = tooDeep(label);
+    if (deep) blocked.push({ tag: label, reason: deep });
+    for (const [o, n] of this.mergedChildren(sources, label)) {
+      const d = tooDeep(n);
+      if (d) blocked.push({ tag: o, reason: `"${n}": ${d}` });
+    }
     const projects = new Set(
       [...sources, label].map((t) => this.views.get(t)?.projectId ?? null),
     );
@@ -699,9 +716,7 @@ export class TagDeclutterService {
       warnings.push(
         "the tags belong to different Projects; the Preferred Label keeps one",
       );
-    const cats = new Set(
-      [...sources, label].map((t) => this.views.get(t)?.categoryId ?? null),
-    );
+    const cats = new Set([...sources, label].map((t) => this.categoryKey(t)));
     if (cats.size > 1) warnings.push("the tags are in different categories");
     const items = new Set<number>();
     for (const s of sources)
@@ -729,13 +744,15 @@ export class TagDeclutterService {
         );
       const renamed = uniq.filter((s) => s !== label);
       if (!renamed.length) throw new Error("Nothing to merge");
+      const children = this.mergedChildren(renamed, label);
 
       return this.recordChange({
         kind: "merge",
         summary: `Merged ${renamed.map((s) => `"${s}"`).join(", ")} into "${label}"`,
-        tags: [...renamed, label],
+        tags: [...renamed, label, ...children.flat()],
         write: async () => {
           for (const s of renamed) await this.library.renameTag(s, label);
+          for (const [o, n] of children) await this.library.renameTag(o, n);
         },
         meta: (d) => {
           // label keeps its own meta, else takes the first source's
@@ -749,11 +766,8 @@ export class TagDeclutterService {
             }
             delete d.tagMeta[s];
           }
-          if (merged.parent && renamed.includes(merged.parent))
-            delete merged.parent;
           if (Object.keys(merged).length) d.tagMeta[label] = merged;
           else delete d.tagMeta[label];
-          this.reparentChildren(d, renamed, label);
           const syn = new Set(d.synonyms[label] ?? []);
           for (const s of renamed) {
             syn.add(s);
@@ -762,6 +776,7 @@ export class TagDeclutterService {
           }
           syn.delete(label);
           d.synonyms[label] = [...syn].sort();
+          this.moveMeta(d, children);
         },
       });
     });
@@ -772,11 +787,23 @@ export class TagDeclutterService {
     if (!this.index.has(oldName))
       blocked.push({ tag: oldName, reason: "tag not found" });
     if (!newName.trim()) blocked.push({ tag: newName, reason: "empty name" });
+    const deep = tooDeep(newName);
+    if (deep) blocked.push({ tag: newName, reason: deep });
     if (newName !== oldName && this.index.has(newName)) {
       blocked.push({
         tag: newName,
         reason: "a tag with this name exists: use Merge",
       });
+    }
+    // the `/` children that would move with the tag
+    for (const [o, n] of withDescendants(
+      [[oldName, newName]],
+      this.index.tags.keys(),
+    ).slice(1)) {
+      const d = tooDeep(n);
+      if (d) blocked.push({ tag: o, reason: `"${n}": ${d}` });
+      if (this.index.has(n))
+        blocked.push({ tag: o, reason: `"${n}" exists: use Merge` });
     }
     return { itemCount: this.index.count(oldName), blocked, warnings: [] };
   }
@@ -787,6 +814,7 @@ export class TagDeclutterService {
   }
 
   previewRenameMany(pairs: [string, string][]): ChangePreview {
+    pairs = withDescendants(pairs, this.index.tags.keys());
     const blocked: ChangePreview["blocked"] = [];
     const targets = new Map<string, string>();
     const sources = new Set(pairs.map(([o]) => o));
@@ -794,6 +822,8 @@ export class TagDeclutterService {
     for (const [o, n] of pairs) {
       if (!this.index.has(o)) blocked.push({ tag: o, reason: "tag not found" });
       if (!n.trim()) blocked.push({ tag: o, reason: "empty name" });
+      const deep = tooDeep(n);
+      if (deep) blocked.push({ tag: o, reason: `"${n}": ${deep}` });
       if (n !== o && this.index.has(n) && !sources.has(n)) {
         blocked.push({ tag: o, reason: `"${n}" exists: use Merge` });
       }
@@ -815,6 +845,7 @@ export class TagDeclutterService {
         .map(([o, n]) => [o, n.trim()] as [string, string])
         .filter(([o, n]) => o !== n);
       if (!pairs.length) throw new Error("Nothing to rename");
+      pairs = withDescendants(pairs, this.index.tags.keys());
       const pre = this.previewRenameMany(pairs);
       if (pre.blocked.length)
         throw new Error(
@@ -832,21 +863,7 @@ export class TagDeclutterService {
         write: async () => {
           for (const [o, n] of ordered) await this.library.renameTag(o, n);
         },
-        meta: (d) => {
-          const moved = new Map<string, TagMeta>();
-          for (const [o] of pairs) {
-            if (d.tagMeta[o]) moved.set(o, d.tagMeta[o]);
-            delete d.tagMeta[o];
-          }
-          for (const [o, n] of pairs) {
-            if (moved.has(o)) d.tagMeta[n] = moved.get(o)!;
-            if (d.synonyms[o]) {
-              d.synonyms[n] = d.synonyms[o];
-              delete d.synonyms[o];
-            }
-            this.reparentChildren(d, [o], n);
-          }
-        },
+        meta: (d) => this.moveMeta(d, pairs),
       });
     });
   }
@@ -897,30 +914,34 @@ export class TagDeclutterService {
     });
   }
 
-  /** Children whose Parent Tag was one of `from` now point to `to`. */
-  private reparentChildren(d: PluginData, from: string[], to: string) {
-    const fromSet = new Set(from);
-    for (const v of this.views.values()) {
-      if (
-        v.parent &&
-        fromSet.has(v.parent) &&
-        !fromSet.has(v.name) &&
-        v.name !== to
-      ) {
-        setMeta(d, v.name, { parent: to });
+  /** Renamed tags take their metadata and Synonyms to the new name. */
+  private moveMeta(d: PluginData, pairs: [string, string][]) {
+    const moved = new Map<string, TagMeta>();
+    for (const [o] of pairs) {
+      if (d.tagMeta[o]) moved.set(o, d.tagMeta[o]);
+      delete d.tagMeta[o];
+    }
+    for (const [o, n] of pairs) {
+      if (moved.has(o)) d.tagMeta[n] = moved.get(o)!;
+      if (d.synonyms[o]) {
+        d.synonyms[n] = d.synonyms[o];
+        delete d.synonyms[o];
       }
     }
   }
 
+  /** The `/` descendants of `sources`, moved under `label`. */
+  private mergedChildren(sources: string[], label: string): [string, string][] {
+    const own = sources.filter((s) => s !== label);
+    return withDescendants(
+      own.map((s) => [s, label] as [string, string]),
+      this.index.tags.keys(),
+    ).slice(own.length);
+  }
+
   private captureMeta(d: PluginData, tags: string[]): MetaSnapshot {
     const snap: MetaSnapshot = { tagMeta: {}, synonyms: {} };
-    // children's parents can change too: capture all metas that mention the tags
-    const keys = new Set(tags);
-    for (const [t, m] of Object.entries(d.tagMeta))
-      if (m.parent && keys.has(m.parent)) keys.add(t);
-    for (const v of this.views.values())
-      if (v.parent && tags.includes(v.parent)) keys.add(v.name);
-    for (const k of keys) {
+    for (const k of new Set(tags)) {
       snap.tagMeta[k] = d.tagMeta[k] ? { ...d.tagMeta[k] } : null;
       snap.synonyms[k] = d.synonyms[k] ? [...d.synonyms[k]] : null;
     }
@@ -1110,9 +1131,10 @@ export class TagDeclutterService {
     let names = opts.tags ?? [...this.views.keys()];
     if (opts.categoryIds) {
       const cats = new Set(opts.categoryIds);
-      names = names.filter((n) =>
-        cats.has(this.views.get(n)?.categoryId ?? null),
-      );
+      names = names.filter((n) => {
+        const ids = this.views.get(n)?.categoryIds ?? [];
+        return ids.length ? ids.some((id) => cats.has(id)) : cats.has(null);
+      });
     }
     if (opts.projectId !== undefined) {
       names = names.filter(
@@ -1155,7 +1177,10 @@ export class TagDeclutterService {
         (opts.meaningScope ?? "non-imported") === "all"
           ? names
           : names.filter(
-              (n) => !importedIds.has(this.views.get(n)?.categoryId ?? ""),
+              (n) =>
+                !(this.views.get(n)?.categoryIds ?? []).some((id) =>
+                  importedIds.has(id),
+                ),
             );
       const vecs = await this.vectorsFor(meaningNames, ctl);
       await meaningPairs(meaningNames, vecs, pairs, opts.meaning, ctl);

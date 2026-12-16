@@ -3,7 +3,6 @@ import {
   buildHierarchy,
   buildTagViews,
   likelyImportedReasons,
-  resolveParent,
 } from "../src/backend/logic/categorize";
 import { LibraryIndex } from "../src/backend/logic/libraryIndex";
 import {
@@ -111,44 +110,30 @@ describe("categories", () => {
 
   it("default rules recognise Imported and Workflow tags", () => {
     const v = buildTagViews(defaultPluginData(), index);
-    expect(v.get("Humans")!.categoryId).toBe(IMPORTED_CATEGORY_ID);
-    expect(v.get("HIV Infections/drug therapy")!.categoryId).toBe(
+    expect(v.get("Humans")!.categoryIds).toEqual([IMPORTED_CATEGORY_ID]);
+    expect(v.get("HIV Infections/drug therapy")!.categoryIds).toEqual([
       IMPORTED_CATEGORY_ID,
-    );
+    ]);
     for (const t of ["exclu_titre", "⭕", "Niveau de preuve 4"]) {
-      expect(v.get(t)!.categoryId, t).toBe(WORKFLOW_CATEGORY_ID);
+      expect(v.get(t)!.categoryIds, t).toEqual([WORKFLOW_CATEGORY_ID]);
       expect(v.get(t)!.protected).toBe(true);
     }
-    expect(v.get("my topic")!.categoryId).toBeNull();
+    expect(v.get("my topic")!.categoryIds).toEqual([]);
   });
 
   it("a manual assignment wins over rules", () => {
     const d = defaultPluginData();
-    d.tagMeta["Humans"] = { categoryId: null };
-    d.tagMeta["my topic"] = { categoryId: WORKFLOW_CATEGORY_ID };
+    d.tagMeta["Humans"] = { categoryIds: [] };
+    d.tagMeta["my topic"] = { categoryIds: [WORKFLOW_CATEGORY_ID] };
     const v = buildTagViews(d, index);
     expect(v.get("Humans")).toMatchObject({
-      categoryId: null,
+      categoryIds: [],
       categorySource: "manual",
     });
     expect(v.get("my topic")).toMatchObject({
-      categoryId: WORKFLOW_CATEGORY_ID,
+      categoryIds: [WORKFLOW_CATEGORY_ID],
       protected: true,
     });
-  });
-
-  it("a `/` is hierarchy only in prefixed tags", () => {
-    const d = defaultPluginData();
-    expect(resolveParent(d, "#HIV/PrEP")).toEqual({
-      parent: "#HIV",
-      source: "path",
-    });
-    expect(resolveParent(d, "HIV Infections/drug therapy").parent).toBeNull();
-    d.projects.push({ id: "p", name: "Review", prefix: "@Review/" });
-    expect(resolveParent(d, "@Review/screening").parent).toBeNull();
-    expect(resolveParent(d, "@Review/screening/full text").parent).toBe(
-      "@Review/screening",
-    );
   });
 
   it("hierarchy shows implied path segments", () => {

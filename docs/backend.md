@@ -31,8 +31,10 @@ Everything under `src/backend` except `zotero/` runs in Node. The UI can be deve
 
 - **Writes go through Zotero's API** (`Zotero.Tags.rename`, `Zotero.Tags.removeFromLibrary`, `item.addTag/removeTag` + `item.save()`), so they sync. Reads use read-only SQL for speed.
 - **Protected Category**: `merge` and `deleteTags` throw `ProtectedTagError` if any tag (source or target) is in a protected category. `rename` is allowed. Protected tags are never returned by `findSimilar`/`similarTo`.
-- **Manual beats rules** for category, project and parent.
-- **`/` is hierarchy only in prefixed tags** (`#HIV/PrEP` → parent `#HIV`); unprefixed `/` are MeSH qualifiers.
+- **A tag is in every category whose rules match it** (`categoryIds`, in category order). A manual list set with `assignCategory` beats all rules; manual also beats the prefix for a Project.
+- **`/` is hierarchy in every tag name** (ADR 0002): `Methods/RCT` → parent `Methods`, `HIV Infections/drug therapy` → `HIV Infections`, `@SR-PrEP/Outcomes` → `@SR-PrEP`.
+- **The Parent Tag is only the name's path** (ADR 0005): setting a parent renames the tag, and a tag's `/` children move with it when it is renamed, merged or given a parent (same History entry).
+- **At most three levels** in a name, a Project's top level included: rename, merge and `setParent` refuse a fourth level, for the tag or any child that moves with it, and their previews list it in `blocked`.
 - **History**: every change to Zotero tags is one entry with an item-level diff. Undo removes exactly what was added and restores what was removed (including Zotero's automatic flag), plus the plugin data it changed. If a write fails halfway, what did happen is still recorded and undoable.
 - Changes run one at a time (queued).
 
@@ -42,9 +44,9 @@ Everything under `src/backend` except `zotero/` runs in Node. The UI can be deve
 
 | Method | Returns |
 |---|---|
-| `getTags(query?: TagQuery)` | `TagView[]`. Query: `text`, `categoryId` (`null` = uncategorised), `projectId` (`null` = whole Library), `likelyImported`, `minItems`, `sort: "name" \| "count"` |
+| `getTags(query?: TagQuery)` | `TagView[]`. Query: `text`, `categoryId` (tags in that category; `null` = in none), `projectId` (`null` = whole Library), `likelyImported`, `minItems`, `sort: "name" \| "count"` |
 | `getTag(name)` | `TagView \| undefined` |
-| `getStats()` | `{ tags, byCategory: {id: n}, uncategorised, likelyImportedOutsideImported, unused }` |
+| `getStats()` | `{ tags, byCategory: {id: n}, uncategorised, likelyImportedOutsideImported, unused }`; a tag counts in each of its categories |
 | `getHierarchy({ onlyWithChildren? })` | `HierarchyNode[]` (`exists: false` for path segments that are not tags) |
 | `getTagItems(name, limit=500)` | `Promise<ItemSummary[]>` (title, creators, year, type) |
 | `getCooccurring(name, limit=20)` | `{ tag, shared }[]` |
@@ -57,25 +59,24 @@ Everything under `src/backend` except `zotero/` runs in Node. The UI can be deve
 
 ```ts
 { name, itemCount, zoteroTypes: (0|1)[],
-  categoryId, categorySource: "manual"|"rule"|null, categoryRuleId?,
+  categoryIds: string[], categorySource: "manual"|"rule"|null, categoryRuleIds?,
   projectId, projectSource: "manual"|"prefix"|null,
-  parent, parentSource: "manual"|"path"|null,
+  parent, parentSource: "path"|null,
   protected, likelyImportedReasons: string[], synonymOf?, note? }
 ```
 
 `likelyImportedReasons` non-empty = show the "likely Imported" warning (connecting words, `X, Y` inverted heading, `/qualifier`, 5+ words). It assigns nothing unless the user enables the rule `rule-imported-heuristic`.
 
-### Categories, rules, projects, hierarchy (plugin data only, not in History)
+### Categories, rules, projects (plugin data only, not in History)
 
 - `createCategory({ name, color?, prefix?, protected, description? })`: a prefix also creates a prefix rule at the top.
 - `updateCategory(id, patch)`, `deleteCategory(id)`, `reorderCategories(ids)`
-- `createRule({ categoryId, kind, pattern, caseSensitive, enabled })`: kinds are `prefix | suffix | contains | exact | regex | zoteroAutomatic | likelyImported`. Rules are tried in list order and the first match wins. Invalid regex throws.
+- `createRule({ categoryId, kind, pattern, caseSensitive, enabled })`: kinds are `prefix | suffix | contains | exact | regex | zoteroAutomatic | likelyImported`. Every enabled rule that matches puts the tag in its category. Invalid regex throws.
 - `updateRule`, `deleteRule`, `reorderRules(ids)`
 - `previewRule(rule)` → `{ matches, wouldChange }`: use it for a live preview while editing.
-- `assignCategory(tags, categoryId | null)` (manual; `null` = "no category"), `clearManualCategory(tags)`
+- `assignCategory(tags, categoryIds[])`: the tags' full manual list, which beats every rule (`[]` = "no category"); `clearManualCategory(tags)` lets rules apply again
 - `createProject({ name, collectionKey?, prefix?, color?, description? })`, `updateProject`, `deleteProject`
 - `assignProject(tags, projectId | null)`, `clearManualProject(tags)`
-- `setParent(tag, parent | null | undefined)`: `undefined` returns to the `/` path. Throws on loops.
 - `setNote(tag, note)`, `removeSynonym(label, former)`, `updateSettings(patch)`
 
 ### Changes to Zotero tags (recorded in History)
@@ -84,8 +85,9 @@ Each has a synchronous `preview…` returning `{ itemCount, blocked: {tag, reaso
 
 | Change | Preview | Notes |
 |---|---|---|
-| `merge(sources, label)` | `previewMerge` | label may be new or one of the sources; former names become Synonyms; children re-parented |
-| `rename(old, new)` | `previewRename` | refuses an existing name ("use Merge"); moves metadata |
+| `merge(sources, label)` | `previewMerge` | label may be new or one of the sources; former names become Synonyms; the sources' `/` children move under the label |
+| `rename(old, new)` | `previewRename` | refuses an existing name ("use Merge"); moves metadata; `/` children move too |
+| `setParent(tag, parent \| null)` | (via `previewRename`) | a rename: `adherence` with parent `HIV/PrEP` → `HIV/PrEP/adherence`; `null` keeps the last segment; refuses a parent below the tag ("loop") |
 | `renameMany([[old, new], …])` | `previewRenameMany` | one History entry; chains ordered automatically |
 | `applyCategoryPrefix(tags, categoryId)` | (via `previewRenameMany`) | `HIV` → `#HIV` |
 | `deleteTags(tags)` | `previewDelete` | |

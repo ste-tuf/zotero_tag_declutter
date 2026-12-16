@@ -41,7 +41,7 @@ describe("reading", () => {
       prefix: "#",
       protected: false,
     });
-    expect(svc.getTag("#HIV")!.categoryId).toBe(cat.id); // prefix became a rule
+    expect(svc.getTag("#HIV")!.categoryIds).toEqual([cat.id]); // prefix became a rule
     const p = svc.previewRule({
       categoryId: cat.id,
       kind: "contains",
@@ -52,11 +52,6 @@ describe("reading", () => {
     expect(p.matches).toContain("hiv");
     expect(p.wouldChange).toContain("HIV infection");
     expect(p.wouldChange).not.toContain("#HIV"); // already in Topic
-  });
-
-  it("refuses a Parent Tag loop", async () => {
-    await svc.setParent("HIV", "HIV infection");
-    await expect(svc.setParent("HIV infection", "HIV")).rejects.toThrow(/loop/);
   });
 });
 
@@ -156,7 +151,7 @@ describe("Protected Category", () => {
   });
 
   it("protects a tag assigned by hand to a protected category", async () => {
-    await svc.assignCategory(["cohort"], WORKFLOW_CATEGORY_ID);
+    await svc.assignCategory(["cohort"], [WORKFLOW_CATEGORY_ID]);
     await expect(svc.deleteTags(["cohort"])).rejects.toBeInstanceOf(
       ProtectedTagError,
     );
@@ -187,7 +182,7 @@ describe("rename", () => {
     await svc.applyCategoryPrefix(["cohort"], cat.id);
     expect(lib.tagMap()["#cohort"]).toEqual([1]);
     await svc.merge(["#HIV"], "#HIV infection");
-    expect(svc.getTag("#HIV/PrEP")!.parent).toBe("#HIV infection");
+    expect(svc.getTag("#HIV infection/PrEP")!.parent).toBe("#HIV infection");
   });
 });
 
@@ -266,7 +261,7 @@ describe("export and import", () => {
     await other.importData(json, "merge");
     expect(other.getCategories().map((c) => c.id)).toContain(cat.id);
     expect(other.getSynonyms()).toEqual({ HIV: ["hiv"] });
-    expect(other.getTag("#HIV")!.categoryId).toBe(cat.id);
+    expect(other.getTag("#HIV")!.categoryIds).toEqual([cat.id]);
   });
 
   it("keeps a broken data file aside and starts from defaults", async () => {
