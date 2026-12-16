@@ -9,7 +9,7 @@ beforeEach(async () => {
   lib = new MemoryLibrary()
     .addItem(1, ["Methods/RCT", "HIV Infections/drug therapy", "adherence"])
     .addItem(2, ["HIV Infections", "@SR-PrEP/Outcomes", "HIV", "HIV/PrEP"])
-    .addItem(3, ["adherence/self-report", "Methods"]);
+    .addItem(3, ["adherence/self-report", "Methods", "cohort"]);
   svc = new TagDeclutterService(lib, new MemoryStorage());
   await svc.init();
 });
@@ -32,5 +32,30 @@ describe("a `/` is hierarchy in every tag name", () => {
     expect(mesh.children.map((c) => c.name)).toEqual([
       "HIV Infections/drug therapy",
     ]);
+  });
+});
+
+describe("giving a tag a parent renames it (ADR 0005)", () => {
+  it("renames the tag under the parent path, in History, undoable", async () => {
+    const entry = await svc.setParent("cohort", "HIV/PrEP");
+    expect(lib.tagMap()["HIV/PrEP/cohort"]).toEqual([3]);
+    expect(lib.tagMap()["cohort"]).toBeUndefined();
+    expect(svc.getTag("HIV/PrEP/cohort")!.parent).toBe("HIV/PrEP");
+    expect(svc.getHistory()[0]).toMatchObject({ id: entry.id });
+    await svc.undo(entry.id);
+    expect(lib.tagMap()["cohort"]).toEqual([3]);
+    expect(lib.tagMap()["HIV/PrEP/cohort"]).toBeUndefined();
+  });
+
+  it("removing the parent keeps only the last segment of the name", async () => {
+    await svc.setParent("Methods/RCT", null);
+    expect(lib.tagMap()["RCT"]).toEqual([1]);
+    expect(svc.getTag("RCT")!.parent).toBeNull();
+  });
+
+  it("refuses to put a tag under itself or one of its descendants", async () => {
+    await expect(svc.setParent("HIV", "HIV/PrEP")).rejects.toThrow(/loop/);
+    await expect(svc.setParent("HIV", "HIV")).rejects.toThrow(/loop/);
+    expect(lib.tagMap()["HIV"]).toEqual([2]);
   });
 });
