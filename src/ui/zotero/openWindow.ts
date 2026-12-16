@@ -101,6 +101,12 @@ function zoteroHost(win: Window): Host {
       ).open();
       return path || null;
     },
+    openURL(url) {
+      Zotero.launchURL(url);
+    },
+    copyText(text) {
+      Zotero.Utilities.Internal.copyTextToClipboard(text);
+    },
     showItem(itemID) {
       const pane = Zotero.getActiveZoteroPane();
       if (!pane) return;

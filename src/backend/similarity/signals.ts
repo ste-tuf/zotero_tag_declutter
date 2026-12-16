@@ -7,9 +7,17 @@ import {
   trigrams,
 } from "../logic/text";
 
+/**
+ * Cancels long work when `aborted` turns true. Not the DOM's AbortSignal:
+ * Zotero runs the plugin in a sandbox without AbortController.
+ */
+export interface CancelSignal {
+  readonly aborted: boolean;
+}
+
 /** Lets long loops yield to the UI and be cancelled. */
 export interface WorkControl {
-  signal?: AbortSignal;
+  signal?: CancelSignal;
   onProgress?: (phase: string, done: number, total: number) => void;
 }
 
