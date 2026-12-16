@@ -69,6 +69,11 @@ describe("the tag table's rows", () => {
     );
   });
 
+  it("ignores accents when searching", () => {
+    m.setText("adher");
+    expect(names()).toContain("adhérence");
+  });
+
   it("sorts flat by item count", () => {
     m.setSort({ key: "count", dir: -1 });
     expect(names()[0]).toBe("adhérence");

@@ -4,6 +4,7 @@
  * Pure: it only calls the service's synchronous reads.
  */
 import { MAX_LEVELS } from "../../backend/logic/categorize";
+import { stripDiacritics } from "../../backend/logic/text";
 import type { TagCategory, TagView } from "../../backend/model/types";
 import type { ChangePreview, TagDeclutterService } from "../../backend/service";
 import { buildRows, type Sort, type TagRow } from "./tagRows";
@@ -242,13 +243,13 @@ export class BrowserModel {
   rows(): TagRow[] {
     if (this.cachedRows) return this.cachedRows;
     const imported = this.importedIds();
-    const text = this.text.trim().toLowerCase();
+    const text = searchKey(this.text.trim());
     const views = this.scopeViews().filter(
       (v) =>
         (this.chip !== "unused" || v.itemCount === 0) &&
         (this.chip !== "likelyImported" ||
           this.isLikelyImported(v, imported)) &&
-        (!text || v.name.toLowerCase().includes(text)),
+        (!text || searchKey(v.name).includes(text)),
     );
     const order = new Map(this.categories().map((c, i) => [c.id, i]));
     this.cachedRows = buildRows(views, {
@@ -373,6 +374,11 @@ export class BrowserModel {
 }
 
 export const MAX_TAG_LEVELS = MAX_LEVELS;
+
+/** Search ignores case and accents: "adher" finds "adhérence". */
+export function searchKey(s: string): string {
+  return stripDiacritics(s).toLowerCase();
+}
 
 export function fmt(n: number): string {
   return n.toLocaleString("en-US");

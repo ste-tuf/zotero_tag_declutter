@@ -13,7 +13,7 @@ import type { App } from "./app";
 import { icon, inTextField, replaceChildren } from "./h";
 
 const SIGNALS: { value: SignalChoice; label: string }[] = [
-  { value: "all", label: "All (spelling, meaning, used together)" },
+  { value: "all", label: "All signals" },
   { value: "spelling", label: "Spelling" },
   { value: "meaning", label: "Meaning" },
   { value: "cooccurrence", label: "Used together" },
@@ -70,6 +70,7 @@ export class QueueScreen {
       "select",
       {
         class: "td-select",
+        value: app.signal,
         onchange: () => {
           app.signal = signal.value as SignalChoice;
           void app.findSimilar();
@@ -87,6 +88,7 @@ export class QueueScreen {
       "select",
       {
         class: "td-select",
+        value: catValue,
         onchange: () => {
           const v = cat.value;
           app.queueCategory = (
@@ -653,6 +655,7 @@ export class QueueScreen {
         "select",
         {
           class: "td-select",
+          value: cfg.backend,
           onchange: () => (
             (cfg.backend = backend.value as EmbeddingConfig["backend"]),
             show()
@@ -684,6 +687,7 @@ export class QueueScreen {
         "select",
         {
           class: "td-select",
+          value: cfg.dtype,
           onchange: () => (cfg.dtype = dtype.value as EmbeddingConfig["dtype"]),
         },
         (["q8", "fp16", "fp32"] as const).map((d) =>
