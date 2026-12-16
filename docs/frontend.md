@@ -49,5 +49,6 @@ The UI is tested in Node (happy-dom) and checked visually in Firefox, but not ye
 3. Inside Zotero's table: twisties collapse rows, right-click opens the tag menu, Delete deletes the selection, and clicking a column header sorts.
 4. Import/Export open Zotero's file picker. Clicking an item in the right pane selects it in the main window.
 5. Dark mode follows Zotero.
-6. Opening the window starts Find Similar Tags: the "Review queue" button counts groups, and the queue shows progress or the first group, never only the "Find Similar Tags" button. The Error Console shows no `ReferenceError`: the plugin runs in Zotero's sandbox, which lacks some browser globals (e.g. `AbortController`).
-7. **Model…** in the queue: the Hugging Face link and the file links open in the system browser, **Copy** copies the `git clone` commands, and changing Precision changes the file they fetch.
+6. Dropdowns (`<select>`, e.g. in the review queue) open with a solid background, and the right-click menu highlights only the item under the mouse.
+
+The window must link the same stylesheets as Zotero's own HTML dialogs: `chrome://global/skin/global.css` (the popup of native `<select>` dropdowns) and `chrome://zotero-platform/content/zotero.css` (the `virtualized-table` styles; without it the table body has no height and shows no rows). `chrome://zotero/skin/zotero.css` alone is not enough.

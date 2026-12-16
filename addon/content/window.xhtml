@@ -2,12 +2,18 @@
 <!DOCTYPE html>
 <!-- The Tag Declutter window (ADR 0004). The plugin builds the UI into
      #td-root after load; include.js gives the window Zotero and `require`,
-     which loads Zotero's virtualized-table (ADR 0006). -->
+     which loads Zotero's virtualized-table (ADR 0006).
+     Stylesheets as in Zotero's own HTML dialogs (integration/citationDialog):
+     global.css styles the native popup of <select> dropdowns, and
+     zotero-platform/content/zotero.css holds the virtualized-table styles
+     (without it the table body has no height and draws no rows). -->
 <html xmlns="http://www.w3.org/1999/xhtml" windowtype="tagdeclutter:main">
   <head>
     <meta charset="utf-8" />
     <title>Tag Declutter</title>
+    <link rel="stylesheet" href="chrome://global/skin/global.css" />
     <link rel="stylesheet" href="chrome://zotero/skin/zotero.css" />
+    <link rel="stylesheet" href="chrome://zotero-platform/content/zotero.css" />
     <link rel="stylesheet" href="chrome://__addonRef__/content/window.css" />
     <script src="chrome://zotero/content/include.js"></script>
   </head>
