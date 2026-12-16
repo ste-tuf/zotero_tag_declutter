@@ -100,7 +100,41 @@ export class Overlay {
       if (r.bottom > win.innerHeight)
         el.style.top = `${Math.max(0, win.innerHeight - r.height - 4)}px`;
     }
-    (el.querySelector("button:not([disabled])") as HTMLElement | null)?.focus();
+    // Focus the menu, not its first item: an item with focus is drawn as
+    // highlighted, and after a right-click it would stay so wherever the
+    // mouse goes. The arrow keys move to the items.
+    el.tabIndex = -1;
+    el.addEventListener("keydown", (ev) => {
+      const e = ev as KeyboardEvent;
+      const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+      if (!keys.includes(e.key)) return;
+      e.preventDefault();
+      const buttons = [
+        ...el.querySelectorAll("button:not([disabled])"),
+      ] as HTMLElement[];
+      if (!buttons.length) return;
+      const at = buttons.indexOf(this.doc.activeElement as HTMLElement);
+      const n = buttons.length;
+      const next =
+        e.key === "Home"
+          ? 0
+          : e.key === "End"
+            ? n - 1
+            : e.key === "ArrowDown"
+              ? (at + 1) % n
+              : at < 0
+                ? n - 1
+                : (at - 1 + n) % n;
+      buttons[next].focus();
+    });
+    // the mouse takes over from the keyboard: one highlighted item at a time
+    el.addEventListener("mouseover", (e) => {
+      const item = (e.target as Element).closest?.(".td-menu-item");
+      const active = this.doc.activeElement;
+      if (item && active !== item && active && el.contains(active))
+        el.focus();
+    });
+    el.focus();
   }
 
   closeMenu(): void {
