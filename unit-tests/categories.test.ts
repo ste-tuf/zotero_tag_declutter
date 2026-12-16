@@ -92,3 +92,30 @@ describe("data saved before a tag could be in several categories", () => {
     });
   });
 });
+
+describe("a category can list its top levels in the sidebar (ADR 0004)", () => {
+  it("keeps the setting across a reload and an export/import", async () => {
+    const storage = new MemoryStorage();
+    const first = new TagDeclutterService(lib, storage);
+    await first.init();
+    const cat = await first.createCategory({
+      name: "Projects",
+      prefix: "@",
+      protected: false,
+      showTopLevel: true,
+    });
+    const again = new TagDeclutterService(lib, storage);
+    await again.init();
+    expect(
+      again.getCategories().find((c) => c.id === cat.id)?.showTopLevel,
+    ).toBe(true);
+
+    await again.updateCategory(cat.id, { showTopLevel: false });
+    const exported = again.exportData();
+    await again.updateCategory(cat.id, { showTopLevel: true });
+    await again.importData(exported, "replace");
+    expect(
+      again.getCategories().find((c) => c.id === cat.id)?.showTopLevel,
+    ).toBeFalsy();
+  });
+});
