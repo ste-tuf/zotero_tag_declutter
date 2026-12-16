@@ -19,3 +19,7 @@ addon/content/ort/
 
 # Claude Code local settings
 .claude/
+
+# Local issue tracker and UI ideas (kept out of the repo)
+.scratch/
+.ui-mockups/
