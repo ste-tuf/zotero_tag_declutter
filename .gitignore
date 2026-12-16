@@ -16,3 +16,6 @@ build
 logs
 # onnxruntime WASM copied at build time
 addon/content/ort/
+
+# Claude Code local settings
+.claude/
