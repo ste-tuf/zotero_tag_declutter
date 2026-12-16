@@ -84,3 +84,37 @@ describe("a name has at most three levels", () => {
     expect(lib.tagMap()["cohort"]).toEqual([3]);
   });
 });
+
+describe("a tag's children move with it", () => {
+  it("renames the children with their parent, as one undoable change", async () => {
+    const entry = await svc.rename("HIV", "HIV Infection");
+    expect(lib.tagMap()["HIV Infection"]).toEqual([2]);
+    expect(lib.tagMap()["HIV Infection/PrEP"]).toEqual([2]);
+    expect(lib.tagMap()["HIV/PrEP"]).toBeUndefined();
+    expect(svc.getHistory()).toHaveLength(1);
+    await svc.undo(entry.id);
+    expect(lib.tagMap()["HIV"]).toEqual([2]);
+    expect(lib.tagMap()["HIV/PrEP"]).toEqual([2]);
+    expect(lib.tagMap()["HIV Infection/PrEP"]).toBeUndefined();
+  });
+
+  it("moves children when the parent is set, and refuses a fourth level below", async () => {
+    await expect(svc.setParent("adherence", "HIV/PrEP")).rejects.toThrow(
+      /three levels/,
+    );
+    expect(lib.tagMap()["adherence/self-report"]).toEqual([3]);
+    await svc.setParent("adherence", "Methods");
+    expect(lib.tagMap()["Methods/adherence"]).toEqual([1]);
+    expect(lib.tagMap()["Methods/adherence/self-report"]).toEqual([3]);
+  });
+
+  it("moves the children of merged tags under the Preferred Label", async () => {
+    const entry = await svc.merge(["HIV"], "HIV Infections");
+    expect(lib.tagMap()["HIV Infections/PrEP"]).toEqual([2]);
+    expect(lib.tagMap()["HIV/PrEP"]).toBeUndefined();
+    expect(svc.getTag("HIV Infections/PrEP")!.parent).toBe("HIV Infections");
+    await svc.undo(entry.id);
+    expect(lib.tagMap()["HIV/PrEP"]).toEqual([2]);
+    expect(lib.tagMap()["HIV Infections/PrEP"]).toBeUndefined();
+  });
+});

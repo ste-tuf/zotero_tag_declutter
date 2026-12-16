@@ -213,6 +213,26 @@ export function tooDeep(name: string): string | null {
     : null;
 }
 
+/**
+ * Add the `/` descendants of every renamed tag: renaming `HIV` to
+ * `HIV Infection` also renames `HIV/PrEP` to `HIV Infection/PrEP`. A
+ * descendant follows its nearest renamed ancestor; an explicit pair wins.
+ */
+export function withDescendants(
+  pairs: [string, string][],
+  names: Iterable<string>,
+): [string, string][] {
+  const target = new Map(pairs);
+  const out = [...pairs];
+  for (const name of names) {
+    if (target.has(name)) continue;
+    let anc: string | null = name;
+    while ((anc = pathParent(anc)) && !target.has(anc));
+    if (anc) out.push([name, target.get(anc)! + name.slice(anc.length)]);
+  }
+  return out;
+}
+
 /** The path before the last `/`, or null if there is none. */
 export function pathParent(name: string): string | null {
   const cut = name.lastIndexOf("/");
