@@ -3,6 +3,7 @@ import {
   buildTagViews,
   knownPrefixes,
   resolveCategory,
+  tooDeep,
   likelyImportedReasons,
   validateRule,
 } from "./logic/categorize";
@@ -701,6 +702,8 @@ export class TagDeclutterService {
       if (!this.index.has(s)) blocked.push({ tag: s, reason: "tag not found" });
     if (!label.trim())
       blocked.push({ tag: label, reason: "empty Preferred Label" });
+    const deep = tooDeep(label);
+    if (deep) blocked.push({ tag: label, reason: deep });
     const projects = new Set(
       [...sources, label].map((t) => this.views.get(t)?.projectId ?? null),
     );
@@ -781,6 +784,8 @@ export class TagDeclutterService {
     if (!this.index.has(oldName))
       blocked.push({ tag: oldName, reason: "tag not found" });
     if (!newName.trim()) blocked.push({ tag: newName, reason: "empty name" });
+    const deep = tooDeep(newName);
+    if (deep) blocked.push({ tag: newName, reason: deep });
     if (newName !== oldName && this.index.has(newName)) {
       blocked.push({
         tag: newName,
@@ -803,6 +808,8 @@ export class TagDeclutterService {
     for (const [o, n] of pairs) {
       if (!this.index.has(o)) blocked.push({ tag: o, reason: "tag not found" });
       if (!n.trim()) blocked.push({ tag: o, reason: "empty name" });
+      const deep = tooDeep(n);
+      if (deep) blocked.push({ tag: o, reason: `"${n}": ${deep}` });
       if (n !== o && this.index.has(n) && !sources.has(n)) {
         blocked.push({ tag: o, reason: `"${n}" exists: use Merge` });
       }
