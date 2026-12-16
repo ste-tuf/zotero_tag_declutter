@@ -29,6 +29,10 @@ export interface Host {
   openText?(): Promise<string | null>;
   /** Pick a folder (the embedding model). */
   pickFolder?(): Promise<string | null>;
+  /** Open a web page in the system browser (not in the plugin window). */
+  openURL?(url: string): void;
+  /** Put text on the clipboard. */
+  copyText?(text: string): void;
   /** Show an item in Zotero's main window. */
   showItem?(itemID: number): void;
   /** Zotero's virtualized-table when available; otherwise SimpleTable. */
