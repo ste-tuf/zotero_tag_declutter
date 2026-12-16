@@ -795,6 +795,16 @@ export class TagDeclutterService {
         reason: "a tag with this name exists: use Merge",
       });
     }
+    // the `/` children that would move with the tag
+    for (const [o, n] of withDescendants(
+      [[oldName, newName]],
+      this.index.tags.keys(),
+    ).slice(1)) {
+      const d = tooDeep(n);
+      if (d) blocked.push({ tag: o, reason: `"${n}": ${d}` });
+      if (this.index.has(n))
+        blocked.push({ tag: o, reason: `"${n}" exists: use Merge` });
+    }
     return { itemCount: this.index.count(oldName), blocked, warnings: [] };
   }
 

@@ -103,6 +103,14 @@ describe("a tag's children move with it", () => {
       /three levels/,
     );
     expect(lib.tagMap()["adherence/self-report"]).toEqual([3]);
+    expect(
+      svc.previewRename("adherence", "HIV/PrEP/adherence").blocked,
+    ).toEqual([
+      {
+        tag: "adherence/self-report",
+        reason: expect.stringMatching(/three levels/),
+      },
+    ]);
     await svc.setParent("adherence", "Methods");
     expect(lib.tagMap()["Methods/adherence"]).toEqual([1]);
     expect(lib.tagMap()["Methods/adherence/self-report"]).toEqual([3]);
