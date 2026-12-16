@@ -7,11 +7,11 @@ A local tool, running inside Zotero, for understanding and cleaning the tags of 
 ### Tag organization
 
 **Tag Category**:
-A group of tags that share a role in the library, such as Workflow, Project or a user's own Methods category. The user creates, names and edits categories, and Zotero's manual/automatic flag plays no part. A tag that no Category Rule or manual assignment places has no Tag Category.
+A group of tags that share a role in the library, such as Workflow, Project or a user's own Methods category. The user creates, names and edits categories, and Zotero's manual/automatic flag plays no part. A tag is in every category whose rules match its name, so it can be in several; a tag that no Category Rule or manual assignment places has no Tag Category.
 _Avoid_: Tag type (that is Zotero's manual/automatic flag), Topic, Uncategorised
 
 **Category Rule**:
-A pattern on a tag's name (e.g. starts with `_`, starts with `Methods/`, or any regular expression) that assigns matching tags to a Tag Category automatically. The user can edit every rule, including the default ones. A manual assignment of a single tag always wins over a rule.
+A pattern on a tag's name (e.g. starts with `_`, starts with `Methods/`, or any regular expression) that assigns matching tags to a Tag Category automatically. It is matched against the whole name: with the default Workflow rule `^_`, `@SR-PrEP/_exclu_outcome` is only a Project Tag, while a rule matching `_` anywhere would make it a Workflow Tag too. The user can edit every rule, including the default ones. A manual assignment of a single tag always wins over a rule.
 _Avoid_: Filter, auto-category
 
 **Category Prefix**:
