@@ -5,7 +5,6 @@ import {
   resolveCategory,
   likelyImportedReasons,
   validateRule,
-  wouldCreateCycle,
 } from "./logic/categorize";
 import {
   countItems,
@@ -635,22 +634,18 @@ export class TagDeclutterService {
     );
   }
 
-  /** Manual Parent Tag. `null` = no parent; `undefined` = back to the `/` path. */
-  async setParent(
-    tag: string,
-    parent: string | null | undefined,
-  ): Promise<void> {
-    if (parent && wouldCreateCycle(this.views, tag, parent)) {
-      throw new Error(`"${parent}" is below "${tag}": that would make a loop`);
-    }
-    await this.mutateData((d) => {
-      if (parent === undefined) {
-        if (d.tagMeta[tag]) {
-          delete d.tagMeta[tag].parent;
-          cleanMeta(d, tag);
-        }
-      } else setMeta(d, tag, { parent });
-    });
+  /**
+   * Parent Tag is the `/` path in the name (ADR 0005): giving `adherence` the
+   * parent `HIV/PrEP` renames it `HIV/PrEP/adherence`; `null` keeps only the
+   * last segment. A rename, so it is in History and can be undone.
+   */
+  setParent(tag: string, parent: string | null): Promise<HistoryEntry> {
+    if (parent === tag || parent?.startsWith(tag + "/"))
+      return Promise.reject(
+        new Error(`"${parent}" is below "${tag}": that would make a loop`),
+      );
+    const leaf = tag.slice(tag.lastIndexOf("/") + 1);
+    return this.rename(tag, parent ? `${parent}/${leaf}` : leaf);
   }
 
   async setNote(tag: string, note: string): Promise<void> {

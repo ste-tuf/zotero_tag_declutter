@@ -319,17 +319,3 @@ export function buildHierarchy(
     ? roots.filter((r) => r.children.length > 0)
     : roots;
 }
-
-/** Would setting `parent` as the Parent Tag of `tag` create a cycle? */
-export function wouldCreateCycle(
-  views: Map<string, TagView>,
-  tag: string,
-  parent: string,
-): boolean {
-  for (let a: string | null = parent, guard = 0; a; guard++) {
-    if (a === tag) return true;
-    if (guard > 1000) return true;
-    a = views.get(a)?.parent ?? null;
-  }
-  return false;
-}

@@ -53,11 +53,6 @@ describe("reading", () => {
     expect(p.wouldChange).toContain("HIV infection");
     expect(p.wouldChange).not.toContain("#HIV"); // already in Topic
   });
-
-  it("refuses a Parent Tag loop", async () => {
-    await svc.setParent("HIV", "HIV infection");
-    await expect(svc.setParent("HIV infection", "HIV")).rejects.toThrow(/loop/);
-  });
 });
 
 describe("merge, Synonyms and Undo", () => {
