@@ -716,9 +716,7 @@ export class TagDeclutterService {
       warnings.push(
         "the tags belong to different Projects; the Preferred Label keeps one",
       );
-    const cats = new Set(
-      [...sources, label].map((t) => this.categoryKey(t)),
-    );
+    const cats = new Set([...sources, label].map((t) => this.categoryKey(t)));
     if (cats.size > 1) warnings.push("the tags are in different categories");
     const items = new Set<number>();
     for (const s of sources)
@@ -768,11 +766,8 @@ export class TagDeclutterService {
             }
             delete d.tagMeta[s];
           }
-          if (merged.parent && renamed.includes(merged.parent))
-            delete merged.parent;
           if (Object.keys(merged).length) d.tagMeta[label] = merged;
           else delete d.tagMeta[label];
-          this.reparentChildren(d, renamed, label);
           const syn = new Set(d.synonyms[label] ?? []);
           for (const s of renamed) {
             syn.add(s);
@@ -922,7 +917,6 @@ export class TagDeclutterService {
         d.synonyms[n] = d.synonyms[o];
         delete d.synonyms[o];
       }
-      this.reparentChildren(d, [o], n);
     }
   }
 
@@ -935,30 +929,9 @@ export class TagDeclutterService {
     ).slice(own.length);
   }
 
-  /** Children whose Parent Tag was one of `from` now point to `to`. */
-  private reparentChildren(d: PluginData, from: string[], to: string) {
-    const fromSet = new Set(from);
-    for (const v of this.views.values()) {
-      if (
-        v.parent &&
-        fromSet.has(v.parent) &&
-        !fromSet.has(v.name) &&
-        v.name !== to
-      ) {
-        setMeta(d, v.name, { parent: to });
-      }
-    }
-  }
-
   private captureMeta(d: PluginData, tags: string[]): MetaSnapshot {
     const snap: MetaSnapshot = { tagMeta: {}, synonyms: {} };
-    // children's parents can change too: capture all metas that mention the tags
-    const keys = new Set(tags);
-    for (const [t, m] of Object.entries(d.tagMeta))
-      if (m.parent && keys.has(m.parent)) keys.add(t);
-    for (const v of this.views.values())
-      if (v.parent && tags.includes(v.parent)) keys.add(v.name);
-    for (const k of keys) {
+    for (const k of new Set(tags)) {
       snap.tagMeta[k] = d.tagMeta[k] ? { ...d.tagMeta[k] } : null;
       snap.synonyms[k] = d.synonyms[k] ? [...d.synonyms[k]] : null;
     }

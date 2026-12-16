@@ -187,17 +187,13 @@ export function knownPrefixes(data: PluginData): string[] {
 }
 
 /**
- * Parent Tag: manual value wins; otherwise the part before the last `/`, in
- * every name (`Methods/RCT` -> `Methods`, `@SR-PrEP/Outcomes` -> `@SR-PrEP`).
- * ADR 0002.
+ * Parent Tag: the part before the last `/`, in every name (`Methods/RCT` ->
+ * `Methods`, `@SR-PrEP/Outcomes` -> `@SR-PrEP`). ADR 0002, ADR 0005.
  */
-export function resolveParent(
-  data: PluginData,
-  tag: string,
-): { parent: string | null; source: "manual" | "path" | null } {
-  const meta = data.tagMeta[tag];
-  if (meta && meta.parent !== undefined)
-    return { parent: meta.parent, source: "manual" };
+export function resolveParent(tag: string): {
+  parent: string | null;
+  source: "path" | null;
+} {
   const parent = pathParent(tag);
   return parent ? { parent, source: "path" } : { parent: null, source: null };
 }
@@ -273,7 +269,7 @@ export function buildTagViews(
       likelyImported: reasons.length > 0,
     });
     const proj = resolveProject(data, t.name);
-    const par = resolveParent(data, t.name);
+    const par = resolveParent(t.name);
     out.set(t.name, {
       name: t.name,
       itemCount: t.items.size,

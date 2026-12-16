@@ -84,8 +84,6 @@ export interface TagMeta {
   categoryIds?: string[];
   /** Manual Project; `null` = manually "whole Library" (beats prefix). */
   projectId?: string | null;
-  /** Manual Parent Tag; `null` = manually "no parent" (beats `/` path). */
-  parent?: string | null;
   note?: string;
 }
 
@@ -130,7 +128,8 @@ export interface TagView {
   projectId: string | null;
   projectSource: "manual" | "prefix" | null;
   parent: string | null;
-  parentSource: "manual" | "path" | null;
+  /** The Parent Tag is only ever the `/` path in the name (ADR 0005). */
+  parentSource: "path" | null;
   protected: boolean;
   /** "likely Imported" warning: why the tag looks like a subject heading. */
   likelyImportedReasons: string[];
