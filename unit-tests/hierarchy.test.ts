@@ -118,3 +118,19 @@ describe("a tag's children move with it", () => {
     expect(lib.tagMap()["HIV Infections/PrEP"]).toBeUndefined();
   });
 });
+
+describe("data saved when a Parent Tag could be set outside the name", () => {
+  it("ignores the stored parent: only the name's path counts", async () => {
+    const old = JSON.parse(svc.exportData());
+    old.data.tagMeta = {
+      "Methods/RCT": { parent: "HIV", note: "kept" },
+      cohort: { parent: "Methods" },
+    };
+    await svc.importData(JSON.stringify(old), "replace");
+    expect(svc.getTag("Methods/RCT")).toMatchObject({
+      parent: "Methods",
+      note: "kept",
+    });
+    expect(svc.getTag("cohort")!.parent).toBeNull();
+  });
+});

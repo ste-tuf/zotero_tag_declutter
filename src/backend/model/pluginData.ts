@@ -233,8 +233,7 @@ export function parsePluginData(json: unknown): PluginData {
       ) {
         meta.projectId = m.projectId as string | null;
       }
-      if (m.parent === null || typeof m.parent === "string")
-        meta.parent = m.parent as string | null;
+      // `parent` from before ADR 0005 is dropped: only the name's path counts
       if (typeof m.note === "string") meta.note = m.note;
       if (Object.keys(meta).length) tagMeta[tag] = meta;
     }
