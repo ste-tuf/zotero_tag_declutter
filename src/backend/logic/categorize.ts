@@ -202,6 +202,17 @@ export function resolveParent(
   return parent ? { parent, source: "path" } : { parent: null, source: null };
 }
 
+/** A tag name has at most this many `/` levels (ADR 0005). */
+export const MAX_LEVELS = 3;
+
+/** Why `name` is too deep, or null if it is not. */
+export function tooDeep(name: string): string | null {
+  const levels = name.split("/").length;
+  return levels > MAX_LEVELS
+    ? `${levels} levels: a name has at most three levels`
+    : null;
+}
+
 /** The path before the last `/`, or null if there is none. */
 export function pathParent(name: string): string | null {
   const cut = name.lastIndexOf("/");

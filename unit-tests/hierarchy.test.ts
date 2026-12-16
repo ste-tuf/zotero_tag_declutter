@@ -59,3 +59,28 @@ describe("giving a tag a parent renames it (ADR 0005)", () => {
     expect(lib.tagMap()["HIV"]).toEqual([2]);
   });
 });
+
+describe("a name has at most three levels", () => {
+  it("refuses a rename or a parent that would make a fourth level", async () => {
+    expect(svc.previewRename("cohort", "A/B/C/cohort").blocked).toEqual([
+      { tag: "A/B/C/cohort", reason: expect.stringMatching(/three levels/) },
+    ]);
+    await expect(svc.rename("cohort", "A/B/C/cohort")).rejects.toThrow(
+      /three levels/,
+    );
+    // a Project's top level counts as a level
+    await expect(
+      svc.setParent("cohort", "@SR-PrEP/Outcomes/primary"),
+    ).rejects.toThrow(/three levels/);
+    expect(lib.tagMap()["cohort"]).toEqual([3]);
+    await svc.setParent("cohort", "@SR-PrEP/Outcomes");
+    expect(lib.tagMap()["@SR-PrEP/Outcomes/cohort"]).toEqual([3]);
+  });
+
+  it("refuses a Preferred Label with a fourth level", async () => {
+    await expect(svc.merge(["cohort", "adherence"], "A/B/C/D")).rejects.toThrow(
+      /three levels/,
+    );
+    expect(lib.tagMap()["cohort"]).toEqual([3]);
+  });
+});
