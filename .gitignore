@@ -23,3 +23,7 @@ addon/content/ort/
 # Local issue tracker and UI ideas (kept out of the repo)
 .scratch/
 .ui-mockups/
+
+# Agent instructions (local only)
+AGENTS.md
+docs/agents/
