@@ -13,9 +13,9 @@
   "author": "Stéphane Tuffier",
   "repository": {
     "type": "git",
-    "url": "git+https://example.com/local/zotero-tag-declutter.git"
+    "url": "git+https://github.com/ste-tuf/zotero_tag_declutter.git"
   },
-  "homepage": "",
+  "homepage": "https://github.com/ste-tuf/zotero_tag_declutter",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "prepare:ort": "node scripts/copy-ort.mjs",

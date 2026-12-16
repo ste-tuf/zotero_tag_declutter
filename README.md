@@ -49,6 +49,13 @@ expression.
 - **Filters** for unused tags and automatically imported tags.
 - **Import and export** of categories and settings as JSON.
 
+## Install
+
+Download `tag-declutter-vX.Y.Z.xpi` from the
+[latest release](https://github.com/ste-tuf/zotero_tag_declutter/releases/latest),
+then in Zotero open **Tools > Plugins**, click the gear icon and choose
+**Install Plugin From File…**.
+
 ## Development
 
 ```sh
@@ -61,6 +68,10 @@ npm run screenshots  # refresh docs/images/*.png (needs Chrome or Chromium)
 
 `npm run screenshots` takes the README images from the browser preview, on a
 sample library.
+
+To publish a release, set `version` in `package.json`, commit, then push a
+matching tag (`git tag v0.1.0 && git push origin main v0.1.0`). GitHub
+Actions builds the XPI and attaches it to a new release.
 
 ## Support
 
