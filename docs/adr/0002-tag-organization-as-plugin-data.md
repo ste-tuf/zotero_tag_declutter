@@ -1,6 +1,8 @@
-# Categories, projects and hierarchy are plugin data; name patterns are editable rules
+# Categories and projects are plugin data; name patterns are editable rules
 
-Zotero tags are flat strings. We store Tag Categories, Projects, Parent Tags and Synonyms as the plugin's own data, following Calibre's User Categories, Lightroom's keyword lists and SKOS, rather than encoding everything in tag names. Name patterns are only rules that fill in that data, and the user can edit every one of them: a leading `_` puts a tag in Workflow, a leading `@` puts it in the Project category with its top level naming the Project (`@SR-PrEP/…`), any other pattern (`Methods/`) can define a new category, and a tag no rule matches has no category.
+Amended by ADR 0005: a Parent Tag is no longer plugin data; it is only the `/` path in the name.
+
+Zotero tags are flat strings. We store Tag Categories, Projects and Synonyms as the plugin's own data, following Calibre's User Categories, Lightroom's keyword lists and SKOS, rather than encoding everything in tag names. Name patterns are only rules that fill in that data, and the user can edit every one of them: a leading `_` puts a tag in Workflow, a leading `@` puts it in the Project category with its top level naming the Project (`@SR-PrEP/…`), any other pattern (`Methods/`) can define a new category, and a tag no rule matches has no category.
 
 A `/` is read as hierarchy in every tag name by default, whatever its category. A Project is the top level of its tags' hierarchy (`@SR-PrEP/Outcomes` is under `@SR-PrEP`). This also includes the roughly 2,000 imported MeSH headings that use `/` for qualifiers, so `HIV Infections/drug therapy` is shown under `HIV Infections`. We accept that, because the user's own tags must be free to use `/` without a prefix (`Methods/RCT`), and a qualifier under its heading is still a meaningful hierarchy. The user can change the separator or switch the rule off.
 

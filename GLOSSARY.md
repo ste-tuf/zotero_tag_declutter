@@ -27,7 +27,7 @@ A research project or review, written as the top level of a tag hierarchy whose 
 _Avoid_: Scope, sub-library, collection (a collection is only what a Project may link to)
 
 **Parent Tag**:
-The broader tag directly above a tag in the hierarchy. By default a `/` in any tag's name expresses it: `Methods/RCT` is under `Methods`, `@SR-PrEP/Outcomes` is under `@SR-PrEP`, `HIV Infections/drug therapy` is under `HIV Infections`.
+The broader tag directly above a tag in the hierarchy, written only as the path before the last `/` in its name: `Methods/RCT` is under `Methods`, `@SR-PrEP/Outcomes` is under `@SR-PrEP`, `HIV Infections/drug therapy` is under `HIV Infections`. A name has at most three levels. Giving a tag a parent renames it: with parent `HIV/PrEP`, `adherence` becomes `HIV/PrEP/adherence`.
 _Avoid_: Broader term, folder
 
 ### Default categories
