@@ -123,26 +123,37 @@ export function ruleMatches(
 // ---------------------------------------------------------------------------
 
 export interface ResolvedCategory {
-  categoryId: string | null;
+  /** Every category the tag is in, in the order of the category list. */
+  categoryIds: string[];
   source: AssignmentSource | null;
-  ruleId?: string;
+  /** Rules that matched, when `source === "rule"`. */
+  ruleIds?: string[];
 }
 
+/** A tag is in every category whose rules match it; a manual list wins. */
 export function resolveCategory(
   data: PluginData,
   tag: string,
   ctx: RuleContext,
 ): ResolvedCategory {
   const meta = data.tagMeta[tag];
-  if (meta && meta.categoryId !== undefined) {
-    return { categoryId: meta.categoryId, source: "manual" };
+  if (meta && meta.categoryIds !== undefined) {
+    const manual = new Set(meta.categoryIds);
+    return {
+      categoryIds: data.categories
+        .map((c) => c.id)
+        .filter((id) => manual.has(id)),
+      source: "manual",
+    };
   }
-  for (const rule of data.rules) {
-    if (ruleMatches(rule, tag, ctx)) {
-      return { categoryId: rule.categoryId, source: "rule", ruleId: rule.id };
-    }
-  }
-  return { categoryId: null, source: null };
+  const matched = data.rules.filter((r) => ruleMatches(r, tag, ctx));
+  if (!matched.length) return { categoryIds: [], source: null };
+  const ids = new Set(matched.map((r) => r.categoryId));
+  return {
+    categoryIds: data.categories.map((c) => c.id).filter((id) => ids.has(id)),
+    source: "rule",
+    ruleIds: matched.map((r) => r.id),
+  };
 }
 
 export function resolveProject(
@@ -176,28 +187,54 @@ export function knownPrefixes(data: PluginData): string[] {
 }
 
 /**
- * Parent Tag: manual value wins; otherwise, only for prefixed tags, the part
- * before the last `/` (`#HIV/PrEP` -> `#HIV`). Unprefixed `/` are MeSH
- * qualifiers and are not hierarchy (ADR 0002).
+ * Parent Tag: the part before the last `/`, in every name (`Methods/RCT` ->
+ * `Methods`, `@SR-PrEP/Outcomes` -> `@SR-PrEP`). ADR 0002, ADR 0005.
  */
-export function resolveParent(
-  data: PluginData,
-  tag: string,
-  prefixes: string[] = knownPrefixes(data),
-): { parent: string | null; source: "manual" | "path" | null } {
-  const meta = data.tagMeta[tag];
-  if (meta && meta.parent !== undefined)
-    return { parent: meta.parent, source: "manual" };
-  const prefixed =
-    /^[#@_]/.test(tag) || prefixes.some((p) => tag.startsWith(p));
-  if (!prefixed) return { parent: null, source: null };
-  const cut = tag.lastIndexOf("/");
-  if (cut <= 0) return { parent: null, source: null };
-  const parent = tag.slice(0, cut);
-  // `@Proj/` alone is a project prefix, not a parent
-  if (prefixes.includes(parent + "/") || /^[#@_]*$/.test(parent))
-    return { parent: null, source: null };
-  return { parent, source: "path" };
+export function resolveParent(tag: string): {
+  parent: string | null;
+  source: "path" | null;
+} {
+  const parent = pathParent(tag);
+  return parent ? { parent, source: "path" } : { parent: null, source: null };
+}
+
+/** A tag name has at most this many `/` levels (ADR 0005). */
+export const MAX_LEVELS = 3;
+
+/** Why `name` is too deep, or null if it is not. */
+export function tooDeep(name: string): string | null {
+  const levels = name.split("/").length;
+  return levels > MAX_LEVELS
+    ? `${levels} levels: a name has at most three levels`
+    : null;
+}
+
+/**
+ * Add the `/` descendants of every renamed tag: renaming `HIV` to
+ * `HIV Infection` also renames `HIV/PrEP` to `HIV Infection/PrEP`. A
+ * descendant follows its nearest renamed ancestor; an explicit pair wins.
+ */
+export function withDescendants(
+  pairs: [string, string][],
+  names: Iterable<string>,
+): [string, string][] {
+  const target = new Map(pairs);
+  const out = [...pairs];
+  for (const name of names) {
+    if (target.has(name)) continue;
+    let anc: string | null = name;
+    while ((anc = pathParent(anc)) && !target.has(anc));
+    if (anc) out.push([name, target.get(anc)! + name.slice(anc.length)]);
+  }
+  return out;
+}
+
+/** The path before the last `/`, or null if there is none. */
+export function pathParent(name: string): string | null {
+  const cut = name.lastIndexOf("/");
+  if (cut <= 0) return null;
+  const parent = name.slice(0, cut);
+  return /^[#@_]*$/.test(parent) ? null : parent;
 }
 
 /** Is this name a recorded Synonym? Returns its Preferred Label. */
@@ -217,7 +254,6 @@ export function buildTagViews(
   data: PluginData,
   index: LibraryIndex,
 ): Map<string, TagView> {
-  const prefixes = knownPrefixes(data);
   const protectedCats = new Set(
     data.categories.filter((c) => c.protected).map((c) => c.id),
   );
@@ -233,19 +269,19 @@ export function buildTagViews(
       likelyImported: reasons.length > 0,
     });
     const proj = resolveProject(data, t.name);
-    const par = resolveParent(data, t.name, prefixes);
+    const par = resolveParent(t.name);
     out.set(t.name, {
       name: t.name,
       itemCount: t.items.size,
       zoteroTypes: [...t.zoteroTypes].sort(),
-      categoryId: cat.categoryId,
+      categoryIds: cat.categoryIds,
       categorySource: cat.source,
-      categoryRuleId: cat.ruleId,
+      categoryRuleIds: cat.ruleIds,
       projectId: proj.projectId,
       projectSource: proj.source,
       parent: par.parent,
       parentSource: par.source,
-      protected: cat.categoryId !== null && protectedCats.has(cat.categoryId),
+      protected: cat.categoryIds.some((id) => protectedCats.has(id)),
       likelyImportedReasons: reasons,
       synonymOf: syn.get(t.name),
       note: data.tagMeta[t.name]?.note,
@@ -282,11 +318,7 @@ export function buildHierarchy(
       !parentOf.has(parent)
     ) {
       node(parent);
-      const cut = parent.lastIndexOf("/");
-      const grand =
-        cut > 0 && !/^[#@_]*$/.test(parent.slice(0, cut))
-          ? parent.slice(0, cut)
-          : null;
+      const grand = pathParent(parent);
       parentOf.set(parent, grand);
       parent = grand;
     }
@@ -313,18 +345,4 @@ export function buildHierarchy(
   return opts.onlyWithChildren
     ? roots.filter((r) => r.children.length > 0)
     : roots;
-}
-
-/** Would setting `parent` as the Parent Tag of `tag` create a cycle? */
-export function wouldCreateCycle(
-  views: Map<string, TagView>,
-  tag: string,
-  parent: string,
-): boolean {
-  for (let a: string | null = parent, guard = 0; a; guard++) {
-    if (a === tag) return true;
-    if (guard > 1000) return true;
-    a = views.get(a)?.parent ?? null;
-  }
-  return false;
 }
