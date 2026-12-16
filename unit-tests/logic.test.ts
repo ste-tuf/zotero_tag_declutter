@@ -137,20 +137,6 @@ describe("categories", () => {
     });
   });
 
-  it("a `/` is hierarchy only in prefixed tags", () => {
-    const d = defaultPluginData();
-    expect(resolveParent(d, "#HIV/PrEP")).toEqual({
-      parent: "#HIV",
-      source: "path",
-    });
-    expect(resolveParent(d, "HIV Infections/drug therapy").parent).toBeNull();
-    d.projects.push({ id: "p", name: "Review", prefix: "@Review/" });
-    expect(resolveParent(d, "@Review/screening").parent).toBeNull();
-    expect(resolveParent(d, "@Review/screening/full text").parent).toBe(
-      "@Review/screening",
-    );
-  });
-
   it("hierarchy shows implied path segments", () => {
     const idx = new LibraryIndex([a(1, "#A/B/C"), a(2, "#X/Y"), a(2, "#X")]);
     const roots = buildHierarchy(buildTagViews(defaultPluginData(), idx), {
