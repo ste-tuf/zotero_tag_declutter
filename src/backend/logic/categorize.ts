@@ -1,0 +1,330 @@
+import type {
+  AssignmentSource,
+  CategoryRule,
+  HierarchyNode,
+  PluginData,
+  TagView,
+  ZoteroTagType,
+} from "../model/types";
+import type { LibraryIndex } from "./libraryIndex";
+import { escapeRegExp, tokens } from "./text";
+
+// ---------------------------------------------------------------------------
+// "likely Imported" heuristic
+// ---------------------------------------------------------------------------
+
+/**
+ * Reasons a tag looks like an imported subject heading rather than one the
+ * user chose. Empty array = no warning. Never decides a category on its own
+ * (unless the user enables the `likelyImported` rule).
+ */
+export function likelyImportedReasons(
+  tag: string,
+  connectingWords: string[],
+): string[] {
+  if (/^[#@_]/.test(tag)) return []; // prefixed: chosen by the user
+  const reasons: string[] = [];
+  const words = new Set(connectingWords.map((w) => w.toLowerCase()));
+  const toks = tokens(tag);
+  const found = toks.filter((t, i) => i > 0 && words.has(t));
+  if (found.length)
+    reasons.push(`connecting word: ${[...new Set(found)].join(", ")}`);
+  // MeSH inverted form: "Infections, HIV" / "Neoplasms, Breast"
+  if (/^[^,]+, [^,]+$/u.test(tag) && toks.length <= 6)
+    reasons.push('inverted heading ("X, Y")');
+  // MeSH qualifier: "HIV Infections/drug therapy"
+  if (/^[^/]+\/\p{Ll}[\p{Ll} ,-]*$/u.test(tag))
+    reasons.push('subheading after "/"');
+  // long multi-word headings are rarely typed by hand
+  if (toks.length >= 5) reasons.push(`${toks.length} words`);
+  return reasons;
+}
+
+// ---------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------
+
+export interface RuleContext {
+  zoteroTypes: Set<ZoteroTagType> | ZoteroTagType[];
+  likelyImported: boolean;
+}
+
+const regexCache = new Map<string, RegExp | null>();
+
+/** Compile a rule to a RegExp, or null if the pattern is invalid. */
+export function ruleRegex(
+  rule: Pick<CategoryRule, "kind" | "pattern" | "caseSensitive">,
+): RegExp | null {
+  const flags = rule.caseSensitive ? "u" : "iu";
+  let src: string;
+  switch (rule.kind) {
+    case "prefix":
+      src = `^${escapeRegExp(rule.pattern)}`;
+      break;
+    case "suffix":
+      src = `${escapeRegExp(rule.pattern)}$`;
+      break;
+    case "contains":
+      src = escapeRegExp(rule.pattern);
+      break;
+    case "exact":
+      src = `^${escapeRegExp(rule.pattern)}$`;
+      break;
+    case "regex":
+      src = rule.pattern;
+      break;
+    default:
+      return null;
+  }
+  const key = `${flags}/${src}`;
+  if (!regexCache.has(key)) {
+    try {
+      regexCache.set(key, new RegExp(src, flags));
+    } catch {
+      regexCache.set(key, null);
+    }
+  }
+  return regexCache.get(key)!;
+}
+
+/** Throws with a readable message if the rule cannot be used. */
+export function validateRule(
+  rule: Pick<CategoryRule, "kind" | "pattern" | "caseSensitive">,
+): void {
+  if (rule.kind === "zoteroAutomatic" || rule.kind === "likelyImported") return;
+  if (!rule.pattern) throw new Error("The rule needs a pattern");
+  if (rule.kind === "regex") {
+    try {
+      new RegExp(rule.pattern, rule.caseSensitive ? "u" : "iu");
+    } catch (e) {
+      throw new Error(`Invalid regular expression: ${(e as Error).message}`, {
+        cause: e,
+      });
+    }
+  }
+}
+
+export function ruleMatches(
+  rule: CategoryRule,
+  tag: string,
+  ctx: RuleContext,
+): boolean {
+  if (!rule.enabled) return false;
+  if (rule.kind === "zoteroAutomatic") {
+    return [...ctx.zoteroTypes].includes(1);
+  }
+  if (rule.kind === "likelyImported") return ctx.likelyImported;
+  const re = ruleRegex(rule);
+  return re ? re.test(tag) : false;
+}
+
+// ---------------------------------------------------------------------------
+// Resolution: manual > rule
+// ---------------------------------------------------------------------------
+
+export interface ResolvedCategory {
+  categoryId: string | null;
+  source: AssignmentSource | null;
+  ruleId?: string;
+}
+
+export function resolveCategory(
+  data: PluginData,
+  tag: string,
+  ctx: RuleContext,
+): ResolvedCategory {
+  const meta = data.tagMeta[tag];
+  if (meta && meta.categoryId !== undefined) {
+    return { categoryId: meta.categoryId, source: "manual" };
+  }
+  for (const rule of data.rules) {
+    if (ruleMatches(rule, tag, ctx)) {
+      return { categoryId: rule.categoryId, source: "rule", ruleId: rule.id };
+    }
+  }
+  return { categoryId: null, source: null };
+}
+
+export function resolveProject(
+  data: PluginData,
+  tag: string,
+): { projectId: string | null; source: "manual" | "prefix" | null } {
+  const meta = data.tagMeta[tag];
+  if (meta && meta.projectId !== undefined)
+    return { projectId: meta.projectId, source: "manual" };
+  let best: { id: string; len: number } | null = null;
+  for (const p of data.projects) {
+    if (
+      p.prefix &&
+      tag.startsWith(p.prefix) &&
+      (!best || p.prefix.length > best.len)
+    ) {
+      best = { id: p.id, len: p.prefix.length };
+    }
+  }
+  return best
+    ? { projectId: best.id, source: "prefix" }
+    : { projectId: null, source: null };
+}
+
+/** All prefixes the user has declared (categories and projects). */
+export function knownPrefixes(data: PluginData): string[] {
+  return [
+    ...data.categories.map((c) => c.prefix),
+    ...data.projects.map((p) => p.prefix),
+  ].filter((p): p is string => !!p);
+}
+
+/**
+ * Parent Tag: manual value wins; otherwise, only for prefixed tags, the part
+ * before the last `/` (`#HIV/PrEP` -> `#HIV`). Unprefixed `/` are MeSH
+ * qualifiers and are not hierarchy (ADR 0002).
+ */
+export function resolveParent(
+  data: PluginData,
+  tag: string,
+  prefixes: string[] = knownPrefixes(data),
+): { parent: string | null; source: "manual" | "path" | null } {
+  const meta = data.tagMeta[tag];
+  if (meta && meta.parent !== undefined)
+    return { parent: meta.parent, source: "manual" };
+  const prefixed =
+    /^[#@_]/.test(tag) || prefixes.some((p) => tag.startsWith(p));
+  if (!prefixed) return { parent: null, source: null };
+  const cut = tag.lastIndexOf("/");
+  if (cut <= 0) return { parent: null, source: null };
+  const parent = tag.slice(0, cut);
+  // `@Proj/` alone is a project prefix, not a parent
+  if (prefixes.includes(parent + "/") || /^[#@_]*$/.test(parent))
+    return { parent: null, source: null };
+  return { parent, source: "path" };
+}
+
+/** Is this name a recorded Synonym? Returns its Preferred Label. */
+export function synonymIndex(data: PluginData): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const [label, names] of Object.entries(data.synonyms)) {
+    for (const n of names) m.set(n, label);
+  }
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// Views
+// ---------------------------------------------------------------------------
+
+export function buildTagViews(
+  data: PluginData,
+  index: LibraryIndex,
+): Map<string, TagView> {
+  const prefixes = knownPrefixes(data);
+  const protectedCats = new Set(
+    data.categories.filter((c) => c.protected).map((c) => c.id),
+  );
+  const syn = synonymIndex(data);
+  const out = new Map<string, TagView>();
+  for (const t of index.tags.values()) {
+    const reasons = likelyImportedReasons(
+      t.name,
+      data.settings.connectingWords,
+    );
+    const cat = resolveCategory(data, t.name, {
+      zoteroTypes: t.zoteroTypes,
+      likelyImported: reasons.length > 0,
+    });
+    const proj = resolveProject(data, t.name);
+    const par = resolveParent(data, t.name, prefixes);
+    out.set(t.name, {
+      name: t.name,
+      itemCount: t.items.size,
+      zoteroTypes: [...t.zoteroTypes].sort(),
+      categoryId: cat.categoryId,
+      categorySource: cat.source,
+      categoryRuleId: cat.ruleId,
+      projectId: proj.projectId,
+      projectSource: proj.source,
+      parent: par.parent,
+      parentSource: par.source,
+      protected: cat.categoryId !== null && protectedCats.has(cat.categoryId),
+      likelyImportedReasons: reasons,
+      synonymOf: syn.get(t.name),
+      note: data.tagMeta[t.name]?.note,
+    });
+  }
+  return out;
+}
+
+/** Tree of Parent Tags. Segments that are not tags appear with exists=false. */
+export function buildHierarchy(
+  views: Map<string, TagView>,
+  opts: { onlyWithChildren?: boolean } = {},
+): HierarchyNode[] {
+  const nodes = new Map<string, HierarchyNode>();
+  const parentOf = new Map<string, string | null>();
+  const node = (name: string): HierarchyNode => {
+    let n = nodes.get(name);
+    if (!n) {
+      const v = views.get(name);
+      n = { name, exists: !!v, itemCount: v?.itemCount ?? 0, children: [] };
+      nodes.set(name, n);
+    }
+    return n;
+  };
+  for (const v of views.values()) {
+    node(v.name);
+    parentOf.set(v.name, v.parent);
+    // implied ancestors of a path: `#A/B/C` -> `#A/B` -> `#A`
+    let parent = v.parent;
+    while (
+      parent &&
+      v.parentSource === "path" &&
+      !views.has(parent) &&
+      !parentOf.has(parent)
+    ) {
+      node(parent);
+      const cut = parent.lastIndexOf("/");
+      const grand =
+        cut > 0 && !/^[#@_]*$/.test(parent.slice(0, cut))
+          ? parent.slice(0, cut)
+          : null;
+      parentOf.set(parent, grand);
+      parent = grand;
+    }
+  }
+  // attach, refusing cycles
+  const roots: HierarchyNode[] = [];
+  for (const [name, n] of nodes) {
+    const p = parentOf.get(name) ?? null;
+    let cyclic = false;
+    for (let a = p, guard = 0; a; a = parentOf.get(a) ?? null, guard++) {
+      if (a === name || guard > 1000) {
+        cyclic = true;
+        break;
+      }
+    }
+    if (p && !cyclic) node(p).children.push(n);
+    else roots.push(n);
+  }
+  const sortRec = (list: HierarchyNode[]) => {
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    list.forEach((c) => sortRec(c.children));
+  };
+  sortRec(roots);
+  return opts.onlyWithChildren
+    ? roots.filter((r) => r.children.length > 0)
+    : roots;
+}
+
+/** Would setting `parent` as the Parent Tag of `tag` create a cycle? */
+export function wouldCreateCycle(
+  views: Map<string, TagView>,
+  tag: string,
+  parent: string,
+): boolean {
+  for (let a: string | null = parent, guard = 0; a; guard++) {
+    if (a === tag) return true;
+    if (guard > 1000) return true;
+    a = views.get(a)?.parent ?? null;
+  }
+  return false;
+}
