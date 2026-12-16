@@ -182,7 +182,7 @@ describe("rename", () => {
     await svc.applyCategoryPrefix(["cohort"], cat.id);
     expect(lib.tagMap()["#cohort"]).toEqual([1]);
     await svc.merge(["#HIV"], "#HIV infection");
-    expect(svc.getTag("#HIV/PrEP")!.parent).toBe("#HIV infection");
+    expect(svc.getTag("#HIV infection/PrEP")!.parent).toBe("#HIV infection");
   });
 });
 

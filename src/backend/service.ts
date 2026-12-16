@@ -4,6 +4,7 @@ import {
   knownPrefixes,
   resolveCategory,
   tooDeep,
+  withDescendants,
   likelyImportedReasons,
   validateRule,
 } from "./logic/categorize";
@@ -704,6 +705,10 @@ export class TagDeclutterService {
       blocked.push({ tag: label, reason: "empty Preferred Label" });
     const deep = tooDeep(label);
     if (deep) blocked.push({ tag: label, reason: deep });
+    for (const [o, n] of this.mergedChildren(sources, label)) {
+      const d = tooDeep(n);
+      if (d) blocked.push({ tag: o, reason: `"${n}": ${d}` });
+    }
     const projects = new Set(
       [...sources, label].map((t) => this.views.get(t)?.projectId ?? null),
     );
@@ -741,13 +746,15 @@ export class TagDeclutterService {
         );
       const renamed = uniq.filter((s) => s !== label);
       if (!renamed.length) throw new Error("Nothing to merge");
+      const children = this.mergedChildren(renamed, label);
 
       return this.recordChange({
         kind: "merge",
         summary: `Merged ${renamed.map((s) => `"${s}"`).join(", ")} into "${label}"`,
-        tags: [...renamed, label],
+        tags: [...renamed, label, ...children.flat()],
         write: async () => {
           for (const s of renamed) await this.library.renameTag(s, label);
+          for (const [o, n] of children) await this.library.renameTag(o, n);
         },
         meta: (d) => {
           // label keeps its own meta, else takes the first source's
@@ -774,6 +781,7 @@ export class TagDeclutterService {
           }
           syn.delete(label);
           d.synonyms[label] = [...syn].sort();
+          this.moveMeta(d, children);
         },
       });
     });
@@ -801,6 +809,7 @@ export class TagDeclutterService {
   }
 
   previewRenameMany(pairs: [string, string][]): ChangePreview {
+    pairs = withDescendants(pairs, this.index.tags.keys());
     const blocked: ChangePreview["blocked"] = [];
     const targets = new Map<string, string>();
     const sources = new Set(pairs.map(([o]) => o));
@@ -831,6 +840,7 @@ export class TagDeclutterService {
         .map(([o, n]) => [o, n.trim()] as [string, string])
         .filter(([o, n]) => o !== n);
       if (!pairs.length) throw new Error("Nothing to rename");
+      pairs = withDescendants(pairs, this.index.tags.keys());
       const pre = this.previewRenameMany(pairs);
       if (pre.blocked.length)
         throw new Error(
@@ -848,21 +858,7 @@ export class TagDeclutterService {
         write: async () => {
           for (const [o, n] of ordered) await this.library.renameTag(o, n);
         },
-        meta: (d) => {
-          const moved = new Map<string, TagMeta>();
-          for (const [o] of pairs) {
-            if (d.tagMeta[o]) moved.set(o, d.tagMeta[o]);
-            delete d.tagMeta[o];
-          }
-          for (const [o, n] of pairs) {
-            if (moved.has(o)) d.tagMeta[n] = moved.get(o)!;
-            if (d.synonyms[o]) {
-              d.synonyms[n] = d.synonyms[o];
-              delete d.synonyms[o];
-            }
-            this.reparentChildren(d, [o], n);
-          }
-        },
+        meta: (d) => this.moveMeta(d, pairs),
       });
     });
   }
@@ -911,6 +907,32 @@ export class TagDeclutterService {
         meta: (d) => tags.forEach((t) => delete d.tagMeta[t]),
       });
     });
+  }
+
+  /** Renamed tags take their metadata and Synonyms to the new name. */
+  private moveMeta(d: PluginData, pairs: [string, string][]) {
+    const moved = new Map<string, TagMeta>();
+    for (const [o] of pairs) {
+      if (d.tagMeta[o]) moved.set(o, d.tagMeta[o]);
+      delete d.tagMeta[o];
+    }
+    for (const [o, n] of pairs) {
+      if (moved.has(o)) d.tagMeta[n] = moved.get(o)!;
+      if (d.synonyms[o]) {
+        d.synonyms[n] = d.synonyms[o];
+        delete d.synonyms[o];
+      }
+      this.reparentChildren(d, [o], n);
+    }
+  }
+
+  /** The `/` descendants of `sources`, moved under `label`. */
+  private mergedChildren(sources: string[], label: string): [string, string][] {
+    const own = sources.filter((s) => s !== label);
+    return withDescendants(
+      own.map((s) => [s, label] as [string, string]),
+      this.index.tags.keys(),
+    ).slice(own.length);
   }
 
   /** Children whose Parent Tag was one of `from` now point to `to`. */
