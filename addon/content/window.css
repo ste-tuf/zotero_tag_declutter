@@ -1117,3 +1117,25 @@ kbd {
   background: var(--td-danger);
   color: #fff;
 }
+
+/* --- model download help (Model… dialog) ------------------------------------ */
+
+.td-model-cmd {
+  align-items: flex-start;
+}
+.td-pre {
+  flex: 1;
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--td-bg);
+  border: 1px solid var(--td-border);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  user-select: text;
+  -moz-user-select: text;
+}
+.td-model-files {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12px;
+}

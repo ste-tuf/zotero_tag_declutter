@@ -4,6 +4,7 @@
  */
 import type { EmbeddingConfig } from "../../backend/zotero/createBackend";
 import { fmt } from "../model/browserModel";
+import { DEFAULT_MODEL, modelDownload } from "../model/modelDownload";
 import {
   matchText,
   type CategoryChoice,
@@ -683,12 +684,18 @@ export class QueueScreen {
         value: cfg.modelDir,
         oninput: () => (cfg.modelDir = dir.value),
       });
+      const help = h("div", { class: "td-col td-model-help" });
+      const renderHelp = () =>
+        replaceChildren(app.doc, help, this.modelHelp(cfg.dtype));
       const dtype = h(
         "select",
         {
           class: "td-select",
           value: cfg.dtype,
-          onchange: () => (cfg.dtype = dtype.value as EmbeddingConfig["dtype"]),
+          onchange: () => {
+            cfg.dtype = dtype.value as EmbeddingConfig["dtype"];
+            renderHelp();
+          },
         },
         (["q8", "fp16", "fp32"] as const).map((d) =>
           h("option", { value: d, selected: cfg.dtype === d }, d),
@@ -730,12 +737,9 @@ export class QueueScreen {
           ),
         ),
         h("label", { class: "td-field td-w110" }, "Precision", dtype),
-        h(
-          "div",
-          { class: "td-hint" },
-          "Download once, e.g. Xenova/paraphrase-multilingual-MiniLM-L12-v2: config.json, tokenizer.json, tokenizer_config.json and onnx/model_quantized.onnx.",
-        ),
+        help,
       );
+      renderHelp();
       const urlRow = h(
         "label",
         { class: "td-field" },
@@ -800,5 +804,73 @@ export class QueueScreen {
         out,
       );
     });
+  }
+
+  /** How to download the model once, for the chosen precision. */
+  private modelHelp(dtype: EmbeddingConfig["dtype"]): Node[] {
+    const h = this.app.h;
+    const host = this.app.host;
+    const d = modelDownload(dtype);
+    const link = (url: string, text: string) =>
+      host.openURL
+        ? h(
+            "a",
+            {
+              href: url,
+              class: "td-link",
+              onclick: (e: Event) => {
+                e.preventDefault();
+                host.openURL!(url);
+              },
+            },
+            text,
+          )
+        : h("code", { class: "td-code" }, url);
+    const copy = (text: string) =>
+      host.copyText
+        ? h(
+            "button",
+            {
+              class: "td-btn td-small",
+              onclick: (e: Event) => {
+                host.copyText!(text);
+                (e.currentTarget as HTMLElement).textContent = "Copied";
+              },
+            },
+            "Copy",
+          )
+        : null;
+    return [
+      h(
+        "div",
+        { class: "td-hint" },
+        "No model yet? Download one once (free, runs on this computer), then choose its folder above. Suggested: ",
+        link(d.page, DEFAULT_MODEL),
+        ".",
+      ),
+      h(
+        "div",
+        { class: "td-hint" },
+        "With git and git-lfs, in a terminal (fetches only the ",
+        dtype,
+        " model file):",
+      ),
+      h(
+        "div",
+        { class: "td-row-flex td-model-cmd" },
+        h("pre", { class: "td-code td-pre" }, d.commands),
+        copy(d.commands),
+      ),
+      h(
+        "div",
+        { class: "td-hint" },
+        `Then choose the folder "${d.folder}". Or download these ${d.files.length} files into one folder, keeping onnx/ as a subfolder:`,
+      ),
+      h(
+        "ul",
+        { class: "td-model-files" },
+        d.files.map((f) => h("li", null, link(f.url, f.path))),
+      ),
+    ];
   }
 }

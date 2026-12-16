@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TagDeclutterService } from "../src/backend/service";
 import { MemoryLibrary, MemoryStorage } from "../src/backend/testing/memory";
 import {
@@ -82,5 +82,28 @@ describe("the review queue", () => {
     for (let i = 0; i < n; i++) q.skip();
     expect(q.counts().skipped).toBe(n);
     expect(q.finished).toBe(true);
+  });
+});
+
+// Zotero runs the plugin in a sandbox without the DOM's AbortController.
+describe("the review queue in Zotero's sandbox", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("finds Similar Tags without AbortController", async () => {
+    vi.stubGlobal("AbortController", undefined);
+    const fresh = new ReviewQueue(svc);
+    await fresh.run(findOptions("spelling", { kind: "all" }));
+    expect(fresh.status).toBe("done");
+    expect(fresh.items.length).toBeGreaterThan(0);
+  });
+
+  it("can still cancel a run", async () => {
+    vi.stubGlobal("AbortController", undefined);
+    const fresh = new ReviewQueue(svc);
+    const run = fresh.run(findOptions("spelling", { kind: "all" }));
+    fresh.cancel();
+    await run;
+    expect(fresh.status).toBe("idle");
+    expect(fresh.items).toEqual([]);
   });
 });
