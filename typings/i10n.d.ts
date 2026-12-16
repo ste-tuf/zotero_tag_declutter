@@ -3,5 +3,6 @@
 /* eslint-disable */
 // @ts-nocheck
 export type FluentMessageId =
+  | 'menuitem-open'
   | 'startup-begin'
   | 'startup-finish';
