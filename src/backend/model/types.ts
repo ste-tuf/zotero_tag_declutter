@@ -80,8 +80,8 @@ export interface Project {
 
 /** What the user has set by hand on one tag. Absent fields mean "not set". */
 export interface TagMeta {
-  /** Manual Tag Category; `null` = manually "no category" (beats rules). */
-  categoryId?: string | null;
+  /** Manual Tag Categories; `[]` = manually "no category". Beats rules. */
+  categoryIds?: string[];
   /** Manual Project; `null` = manually "whole Library" (beats prefix). */
   projectId?: string | null;
   /** Manual Parent Tag; `null` = manually "no parent" (beats `/` path). */
@@ -122,10 +122,11 @@ export interface TagView {
   itemCount: number;
   /** Zotero flags seen on this tag across items. */
   zoteroTypes: ZoteroTagType[];
-  categoryId: string | null;
+  /** Every Tag Category the tag is in; empty = none. */
+  categoryIds: string[];
   categorySource: AssignmentSource | null;
-  /** Rule that assigned the category, when `categorySource === "rule"`. */
-  categoryRuleId?: string;
+  /** Rules that matched, when `categorySource === "rule"`. */
+  categoryRuleIds?: string[];
   projectId: string | null;
   projectSource: "manual" | "prefix" | null;
   parent: string | null;

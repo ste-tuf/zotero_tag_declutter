@@ -218,12 +218,15 @@ export function parsePluginData(json: unknown): PluginData {
     for (const [tag, m] of Object.entries(json.tagMeta)) {
       if (!isObj(m)) continue;
       const meta: TagMeta = {};
-      if (
-        m.categoryId === null ||
-        (typeof m.categoryId === "string" && catIds.has(m.categoryId))
-      ) {
-        meta.categoryId = m.categoryId as string | null;
-      }
+      // schema 1 first stored one manual category as `categoryId`
+      const manual: unknown = "categoryIds" in m ? m.categoryIds : m.categoryId;
+      if (manual === null) meta.categoryIds = [];
+      else if (typeof manual === "string" && catIds.has(manual))
+        meta.categoryIds = [manual];
+      else if (Array.isArray(manual))
+        meta.categoryIds = manual.filter(
+          (id): id is string => typeof id === "string" && catIds.has(id),
+        );
       if (
         m.projectId === null ||
         (typeof m.projectId === "string" && projIds.has(m.projectId))

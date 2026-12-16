@@ -123,26 +123,37 @@ export function ruleMatches(
 // ---------------------------------------------------------------------------
 
 export interface ResolvedCategory {
-  categoryId: string | null;
+  /** Every category the tag is in, in the order of the category list. */
+  categoryIds: string[];
   source: AssignmentSource | null;
-  ruleId?: string;
+  /** Rules that matched, when `source === "rule"`. */
+  ruleIds?: string[];
 }
 
+/** A tag is in every category whose rules match it; a manual list wins. */
 export function resolveCategory(
   data: PluginData,
   tag: string,
   ctx: RuleContext,
 ): ResolvedCategory {
   const meta = data.tagMeta[tag];
-  if (meta && meta.categoryId !== undefined) {
-    return { categoryId: meta.categoryId, source: "manual" };
+  if (meta && meta.categoryIds !== undefined) {
+    const manual = new Set(meta.categoryIds);
+    return {
+      categoryIds: data.categories
+        .map((c) => c.id)
+        .filter((id) => manual.has(id)),
+      source: "manual",
+    };
   }
-  for (const rule of data.rules) {
-    if (ruleMatches(rule, tag, ctx)) {
-      return { categoryId: rule.categoryId, source: "rule", ruleId: rule.id };
-    }
-  }
-  return { categoryId: null, source: null };
+  const matched = data.rules.filter((r) => ruleMatches(r, tag, ctx));
+  if (!matched.length) return { categoryIds: [], source: null };
+  const ids = new Set(matched.map((r) => r.categoryId));
+  return {
+    categoryIds: data.categories.map((c) => c.id).filter((id) => ids.has(id)),
+    source: "rule",
+    ruleIds: matched.map((r) => r.id),
+  };
 }
 
 export function resolveProject(
@@ -238,14 +249,14 @@ export function buildTagViews(
       name: t.name,
       itemCount: t.items.size,
       zoteroTypes: [...t.zoteroTypes].sort(),
-      categoryId: cat.categoryId,
+      categoryIds: cat.categoryIds,
       categorySource: cat.source,
-      categoryRuleId: cat.ruleId,
+      categoryRuleIds: cat.ruleIds,
       projectId: proj.projectId,
       projectSource: proj.source,
       parent: par.parent,
       parentSource: par.source,
-      protected: cat.categoryId !== null && protectedCats.has(cat.categoryId),
+      protected: cat.categoryIds.some((id) => protectedCats.has(id)),
       likelyImportedReasons: reasons,
       synonymOf: syn.get(t.name),
       note: data.tagMeta[t.name]?.note,
