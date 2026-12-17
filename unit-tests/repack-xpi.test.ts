@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import AdmZip from "adm-zip";
 // @ts-expect-error plain .mjs build script without type declarations
 import {
+  checkReleaseVersion,
   repackXpi,
   resolveEpoch,
   setUpdateHash,
@@ -117,5 +118,17 @@ describe("setUpdateHash", () => {
       "update_hash",
       "applications",
     ]);
+  });
+});
+
+describe("checkReleaseVersion", () => {
+  it("accepts a release version", () => {
+    expect(() => checkReleaseVersion("0.1.1")).not.toThrow();
+  });
+
+  it("rejects a prerelease version with a clear message", () => {
+    expect(() => checkReleaseVersion("0.2.0-beta.1")).toThrow(
+      /prerelease version "0\.2\.0-beta\.1" is not supported/,
+    );
   });
 });

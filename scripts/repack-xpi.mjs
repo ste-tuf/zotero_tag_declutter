@@ -175,6 +175,20 @@ export function setUpdateHash(updateJsonText, xpi) {
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
+/**
+ * Prerelease versions (X.Y.Z-beta...) are not handled: the scaffold writes
+ * their update file as update-beta.json, not update.json, and the release
+ * workflow only publishes update.json.
+ */
+export function checkReleaseVersion(version) {
+  if (version.includes("-")) {
+    throw new Error(
+      `prerelease version "${version}" is not supported: set "version" in ` +
+        "package.json to a release version X.Y.Z",
+    );
+  }
+}
+
 function gitCommitTime() {
   try {
     return execFileSync("git", ["log", "-1", "--format=%ct"], {
@@ -190,6 +204,7 @@ function gitCommitTime() {
 
 function main() {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  checkReleaseVersion(pkg.version);
   const dist = ".scaffold/build";
   const xpiPath = `${dist}/tag-declutter-v${pkg.version}.xpi`;
   const updatePath = `${dist}/update.json`;
