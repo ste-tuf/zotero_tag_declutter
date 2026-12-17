@@ -104,6 +104,24 @@ function dosDateTime(epochSeconds) {
   return { time, date };
 }
 
+/**
+ * Write the fields the local header and the central directory header share,
+ * in the same order in both (from "version needed" to "extra length"):
+ * 26 bytes starting at offset `at`.
+ */
+function writeSharedFields(header, at, entry) {
+  header.writeUInt16LE(VERSION_NEEDED, at);
+  header.writeUInt16LE(UTF8_FLAG, at + 2);
+  header.writeUInt16LE(entry.method, at + 4);
+  header.writeUInt16LE(entry.time, at + 6);
+  header.writeUInt16LE(entry.date, at + 8);
+  header.writeUInt32LE(entry.crc, at + 10);
+  header.writeUInt32LE(entry.compressed.length, at + 14);
+  header.writeUInt32LE(entry.size, at + 18);
+  header.writeUInt16LE(entry.nameBuf.length, at + 22);
+  header.writeUInt16LE(0, at + 24); // extra length
+}
+
 /** Write entries as a zip, in the given order, all dated epochSeconds. */
 function writeZip(entries, epochSeconds) {
   const { time, date } = dosDateTime(epochSeconds);
@@ -113,44 +131,36 @@ function writeZip(entries, epochSeconds) {
   for (const { name, data } of entries) {
     const isDir = name.endsWith("/");
     const nameBuf = Buffer.from(name, "utf8");
-    const method = isDir ? 0 : 8;
-    const body = isDir ? Buffer.alloc(0) : deflateRawSync(data, { level: 9 });
-    const crc = isDir ? 0 : crc32(data);
+    const compressed = isDir
+      ? Buffer.alloc(0)
+      : deflateRawSync(data, { level: 9 });
+    const entry = {
+      method: isDir ? 0 : 8,
+      time,
+      date,
+      crc: isDir ? 0 : crc32(data),
+      compressed,
+      size: data.length,
+      nameBuf,
+    };
 
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(VERSION_NEEDED, 4);
-    local.writeUInt16LE(UTF8_FLAG, 6);
-    local.writeUInt16LE(method, 8);
-    local.writeUInt16LE(time, 10);
-    local.writeUInt16LE(date, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(body.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBuf.length, 26);
-    local.writeUInt16LE(0, 28);
+    writeSharedFields(local, 4, entry);
 
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
     central.writeUInt16LE(MADE_BY_UNIX, 4);
-    central.writeUInt16LE(VERSION_NEEDED, 6);
-    central.writeUInt16LE(UTF8_FLAG, 8);
-    central.writeUInt16LE(method, 10);
-    central.writeUInt16LE(time, 12);
-    central.writeUInt16LE(date, 14);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(body.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(nameBuf.length, 28);
-    // extra, comment, disk start, internal attributes: 0
+    writeSharedFields(central, 6, entry);
+    // comment length, disk start, internal attributes: 0
     const external =
       (isDir ? DIR_MODE : FILE_MODE) * 0x10000 + (isDir ? 0x10 : 0);
     central.writeUInt32LE(external, 38);
     central.writeUInt32LE(offset, 42);
 
-    locals.push(local, nameBuf, body);
+    locals.push(local, nameBuf, compressed);
     centrals.push(central, nameBuf);
-    offset += local.length + nameBuf.length + body.length;
+    offset += local.length + nameBuf.length + compressed.length;
   }
   const cd = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
