@@ -5,7 +5,7 @@
   "description": "Understand and clean the tags of a personal Zotero library",
   "config": {
     "addonName": "Tag Declutter",
-    "addonID": "tag-declutter@zotero-tag-declutter.local",
+    "addonID": "zotero-tag-declutter@ste-tuf.github.io",
     "addonRef": "tagdeclutter",
     "addonInstance": "TagDeclutter",
     "prefsPrefix": "extensions.zotero.tagdeclutter"
