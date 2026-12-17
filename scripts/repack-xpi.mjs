@@ -23,16 +23,42 @@ const MADE_BY_UNIX = (3 << 8) | 20; // Unix, zip spec 2.0
 const VERSION_NEEDED = 20;
 const UTF8_FLAG = 0x0800;
 
-/** Read the entries of a zip (no zip64, no encryption): [{ name, data }]. */
+const EOCD_SIGNATURE = 0x06054b50;
+const EOCD_SIZE = 22;
+const ENCRYPTED_FLAG = 0x0001;
+const DATA_DESCRIPTOR_FLAG = 0x0008;
+
+/**
+ * Offset of the end-of-central-directory record: scan backwards from the
+ * end for its signature, and keep the first one whose comment length runs
+ * exactly to the end of the file (the comment itself may hold the bytes of
+ * a signature).
+ */
+function findEndOfCentralDirectory(buf) {
+  for (let p = buf.length - EOCD_SIZE; p >= 0; p--) {
+    if (
+      buf.readUInt32LE(p) === EOCD_SIGNATURE &&
+      p + EOCD_SIZE + buf.readUInt16LE(p + 20) === buf.length
+    ) {
+      return p;
+    }
+  }
+  throw new Error("not a zip file: no end of central directory");
+}
+
+/**
+ * Read the entries of a zip: [{ name, data }]. No zip64, no encryption, no
+ * data descriptors (sizes must be in the headers).
+ */
 export function readZip(buf) {
-  const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  if (eocd < 0) throw new Error("not a zip file: no end of central directory");
+  const eocd = findEndOfCentralDirectory(buf);
   const count = buf.readUInt16LE(eocd + 10);
   let p = buf.readUInt32LE(eocd + 16);
   const entries = [];
   for (let i = 0; i < count; i++) {
     if (buf.readUInt32LE(p) !== 0x02014b50)
       throw new Error("bad central entry");
+    const flags = buf.readUInt16LE(p + 8);
     const method = buf.readUInt16LE(p + 10);
     const compSize = buf.readUInt32LE(p + 20);
     const nameLen = buf.readUInt16LE(p + 28);
@@ -41,6 +67,15 @@ export function readZip(buf) {
     const local = buf.readUInt32LE(p + 42);
     const name = buf.toString("utf8", p + 46, p + 46 + nameLen);
     p += 46 + nameLen + extraLen + commentLen;
+    if (flags & ENCRYPTED_FLAG) {
+      throw new Error(`${name}: encrypted zip entries are not supported`);
+    }
+    if (flags & DATA_DESCRIPTOR_FLAG) {
+      throw new Error(
+        `${name}: data descriptor zip entries are not supported ` +
+          "(sizes must be in the headers)",
+      );
+    }
 
     const start =
       local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
@@ -69,6 +104,24 @@ function dosDateTime(epochSeconds) {
   return { time, date };
 }
 
+/**
+ * Write the fields the local header and the central directory header share,
+ * in the same order in both (from "version needed" to "extra length"):
+ * 26 bytes starting at offset `at`.
+ */
+function writeSharedFields(header, at, entry) {
+  header.writeUInt16LE(VERSION_NEEDED, at);
+  header.writeUInt16LE(UTF8_FLAG, at + 2);
+  header.writeUInt16LE(entry.method, at + 4);
+  header.writeUInt16LE(entry.time, at + 6);
+  header.writeUInt16LE(entry.date, at + 8);
+  header.writeUInt32LE(entry.crc, at + 10);
+  header.writeUInt32LE(entry.compressed.length, at + 14);
+  header.writeUInt32LE(entry.size, at + 18);
+  header.writeUInt16LE(entry.nameBuf.length, at + 22);
+  header.writeUInt16LE(0, at + 24); // extra length
+}
+
 /** Write entries as a zip, in the given order, all dated epochSeconds. */
 function writeZip(entries, epochSeconds) {
   const { time, date } = dosDateTime(epochSeconds);
@@ -78,44 +131,36 @@ function writeZip(entries, epochSeconds) {
   for (const { name, data } of entries) {
     const isDir = name.endsWith("/");
     const nameBuf = Buffer.from(name, "utf8");
-    const method = isDir ? 0 : 8;
-    const body = isDir ? Buffer.alloc(0) : deflateRawSync(data, { level: 9 });
-    const crc = isDir ? 0 : crc32(data);
+    const compressed = isDir
+      ? Buffer.alloc(0)
+      : deflateRawSync(data, { level: 9 });
+    const entry = {
+      method: isDir ? 0 : 8,
+      time,
+      date,
+      crc: isDir ? 0 : crc32(data),
+      compressed,
+      size: data.length,
+      nameBuf,
+    };
 
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(VERSION_NEEDED, 4);
-    local.writeUInt16LE(UTF8_FLAG, 6);
-    local.writeUInt16LE(method, 8);
-    local.writeUInt16LE(time, 10);
-    local.writeUInt16LE(date, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(body.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBuf.length, 26);
-    local.writeUInt16LE(0, 28);
+    writeSharedFields(local, 4, entry);
 
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
     central.writeUInt16LE(MADE_BY_UNIX, 4);
-    central.writeUInt16LE(VERSION_NEEDED, 6);
-    central.writeUInt16LE(UTF8_FLAG, 8);
-    central.writeUInt16LE(method, 10);
-    central.writeUInt16LE(time, 12);
-    central.writeUInt16LE(date, 14);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(body.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(nameBuf.length, 28);
-    // extra, comment, disk start, internal attributes: 0
+    writeSharedFields(central, 6, entry);
+    // comment length, disk start, internal attributes: 0
     const external =
       (isDir ? DIR_MODE : FILE_MODE) * 0x10000 + (isDir ? 0x10 : 0);
     central.writeUInt32LE(external, 38);
     central.writeUInt32LE(offset, 42);
 
-    locals.push(local, nameBuf, body);
+    locals.push(local, nameBuf, compressed);
     centrals.push(central, nameBuf);
-    offset += local.length + nameBuf.length + body.length;
+    offset += local.length + nameBuf.length + compressed.length;
   }
   const cd = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
@@ -175,6 +220,20 @@ export function setUpdateHash(updateJsonText, xpi) {
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
+/**
+ * Prerelease versions (X.Y.Z-beta...) are not handled: the scaffold writes
+ * their update file as update-beta.json, not update.json, and the release
+ * workflow only publishes update.json.
+ */
+export function checkReleaseVersion(version) {
+  if (version.includes("-")) {
+    throw new Error(
+      `prerelease version "${version}" is not supported: set "version" in ` +
+        "package.json to a release version X.Y.Z",
+    );
+  }
+}
+
 function gitCommitTime() {
   try {
     return execFileSync("git", ["log", "-1", "--format=%ct"], {
@@ -190,6 +249,7 @@ function gitCommitTime() {
 
 function main() {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  checkReleaseVersion(pkg.version);
   const dist = ".scaffold/build";
   const xpiPath = `${dist}/tag-declutter-v${pkg.version}.xpi`;
   const updatePath = `${dist}/update.json`;

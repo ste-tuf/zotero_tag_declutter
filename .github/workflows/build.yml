@@ -1,22 +1,24 @@
 name: Build XPI
 
-# Every push and pull request to main: test, build, keep the XPI
-# (tag-declutter-vX.Y.Z.xpi) and update.json as a workflow artifact
+# Every push (any branch) and pull request to main: test, build, keep the
+# XPI (tag-declutter-vX.Y.Z.xpi) and update.json as a workflow artifact
 # (Actions tab > run > Artifacts).
 # Pushing a tag vX.Y.Z: the same, then publish a GitHub release with both
 # files attached as built. Installed copies check
 # releases/latest/download/update.json, so they find the new XPI.
-#   1. set "version" in package.json to X.Y.Z and commit
+#   1. npm version X.Y.Z --no-git-tag-version (sets "version" in both
+#      package.json and package-lock.json), then commit both files
 #   2. git tag vX.Y.Z && git push origin main vX.Y.Z
 # The build is reproducible: Node is pinned in .nvmrc, every zip entry is
 # dated with the commit date (SOURCE_DATE_EPOCH), and each run builds twice
-# and fails if the two XPIs differ. See docs/release.md to rebuild a release.
+# and fails if the two XPIs or the two update.json files differ. See
+# docs/release.md to rebuild a release.
 # On tags, the release job attests build provenance for the XPI it attaches
 # (check it with gh attestation verify, see README).
 
 on:
   push:
-    branches: ["main"]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
     branches: ["main"]
@@ -44,18 +46,23 @@ jobs:
       - run: npm ci
       - run: npm test
 
-      - name: Build twice and check the XPIs are byte-identical
+      - name: Build twice and check the XPI and update.json are byte-identical
         run: |
+          outputs() {
+            sha256sum .scaffold/build/tag-declutter-v*.xpi .scaffold/build/update.json
+          }
           rm -rf .scaffold/build
           npm run build
-          first=$(sha256sum .scaffold/build/tag-declutter-v*.xpi | cut -d' ' -f1)
+          first=$(outputs)
           rm -rf .scaffold/build
           npm run build
-          second=$(sha256sum .scaffold/build/tag-declutter-v*.xpi | cut -d' ' -f1)
-          echo "first build:  $first"
-          echo "second build: $second"
+          second=$(outputs)
+          echo "first build:"
+          echo "$first"
+          echo "second build:"
+          echo "$second"
           if [ "$first" != "$second" ]; then
-            echo "::error::the build is not reproducible: two builds of the same commit gave different XPIs"
+            echo "::error::the build is not reproducible: two builds of the same commit gave a different XPI or update.json"
             exit 1
           fi
 
