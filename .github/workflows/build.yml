@@ -6,7 +6,8 @@ name: Build XPI
 # Pushing a tag vX.Y.Z: the same, then publish a GitHub release with both
 # files attached as built. Installed copies check
 # releases/latest/download/update.json, so they find the new XPI.
-#   1. set "version" in package.json to X.Y.Z and commit
+#   1. npm version X.Y.Z --no-git-tag-version (sets "version" in both
+#      package.json and package-lock.json), then commit both files
 #   2. git tag vX.Y.Z && git push origin main vX.Y.Z
 # The build is reproducible: Node is pinned in .nvmrc, every zip entry is
 # dated with the commit date (SOURCE_DATE_EPOCH), and each run builds twice
