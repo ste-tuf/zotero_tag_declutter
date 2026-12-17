@@ -11,6 +11,8 @@ name: Build XPI
 # The build is reproducible: Node is pinned in .nvmrc, every zip entry is
 # dated with the commit date (SOURCE_DATE_EPOCH), and each run builds twice
 # and fails if the two XPIs differ. See docs/release.md to rebuild a release.
+# On tags, the release job attests build provenance for the XPI it attaches
+# (check it with gh attestation verify, see README).
 
 on:
   push:
@@ -78,18 +80,31 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
+    # Only this job may sign: id-token and attestations are for the
+    # provenance attestation, contents for creating the release.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: tag-declutter-xpi
 
+      # Attest the exact file attached to the release below.
+      # Check a download with:
+      #   gh attestation verify tag-declutter-vX.Y.Z.xpi --repo ste-tuf/zotero_tag_declutter
+      - name: Attest build provenance of the XPI
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: tag-declutter-${{ github.ref_name }}.xpi
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" tag-declutter-*.xpi update.json \
+          gh release create "$GITHUB_REF_NAME" "tag-declutter-$GITHUB_REF_NAME.xpi" update.json \
             --repo "$GITHUB_REPOSITORY" \
             --title "Tag Declutter $GITHUB_REF_NAME" \
             --generate-notes
