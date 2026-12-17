@@ -9,13 +9,14 @@ export default defineConfig({
   namespace: pkg.config.addonRef,
   // Each GitHub release attaches its own update.json. GitHub redirects
   // releases/latest to the newest non-prerelease release, so installed copies
-  // always see the newest version.
+  // always see the newest version. The scaffold fills {{owner}} and {{repo}}
+  // from package.json repository.url.
   updateURL:
-    "https://github.com/ste-tuf/zotero_tag_declutter/releases/latest/download/update.json",
+    "https://github.com/{{owner}}/{{repo}}/releases/latest/download/update.json",
   // The scaffold does not template xpiName, so build the versioned name here.
   xpiName: `tag-declutter-v${pkg.version}`,
   xpiDownloadLink:
-    "https://github.com/ste-tuf/zotero_tag_declutter/releases/download/v{{version}}/{{xpiName}}.xpi",
+    "https://github.com/{{owner}}/{{repo}}/releases/download/v{{version}}/{{xpiName}}.xpi",
 
   build: {
     assets: ["addon/**/*.*"],
