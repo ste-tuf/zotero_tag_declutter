@@ -3,6 +3,7 @@ import AdmZip from "adm-zip";
 // @ts-expect-error plain .mjs build script without type declarations
 import {
   checkReleaseVersion,
+  readZip,
   repackXpi,
   resolveEpoch,
   setUpdateHash,
@@ -129,6 +130,51 @@ describe("checkReleaseVersion", () => {
   it("rejects a prerelease version with a clear message", () => {
     expect(() => checkReleaseVersion("0.2.0-beta.1")).toThrow(
       /prerelease version "0\.2\.0-beta\.1" is not supported/,
+    );
+  });
+});
+
+describe("readZip", () => {
+  /** Set a general-purpose flag on the first entry (central and local). */
+  function withFlag(zip: Buffer, flag: number): Buffer {
+    const out = Buffer.from(zip);
+    const central = out.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    out.writeUInt16LE(out.readUInt16LE(central + 8) | flag, central + 8);
+    out.writeUInt16LE(out.readUInt16LE(6) | flag, 6);
+    return out;
+  }
+
+  it("reads the files of a zip", () => {
+    const entries = readZip(zipOf(FILES, new Date()));
+    expect(
+      entries.map((e: { name: string; data: Buffer }) => [
+        e.name,
+        e.data.toString(),
+      ]),
+    ).toEqual([...FILES].sort(([a], [b]) => (a < b ? -1 : 1)));
+  });
+
+  it("finds the end record when the zip comment looks like one", () => {
+    const zip = new AdmZip(zipOf(FILES, new Date()));
+    // the end-of-central-directory signature, then 18 bytes of noise
+    zip.addZipComment("PK\x05\x06" + "\x01".repeat(18));
+    const names = readZip(zip.toBuffer()).map((e: { name: string }) => e.name);
+    expect(names.sort()).toEqual(FILES.map(([name]) => name).sort());
+  });
+
+  it("rejects an encrypted entry", () => {
+    const zip = withFlag(zipOf(FILES, new Date()), 0x0001);
+    expect(() => readZip(zip)).toThrow(/bootstrap\.js: encrypted/);
+  });
+
+  it("rejects an entry with a data descriptor", () => {
+    const zip = withFlag(zipOf(FILES, new Date()), 0x0008);
+    expect(() => readZip(zip)).toThrow(/bootstrap\.js: data descriptor/);
+  });
+
+  it("rejects a file that is not a zip", () => {
+    expect(() => readZip(Buffer.from("not a zip at all"))).toThrow(
+      /not a zip file/,
     );
   });
 });

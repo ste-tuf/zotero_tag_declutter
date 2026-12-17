@@ -23,16 +23,42 @@ const MADE_BY_UNIX = (3 << 8) | 20; // Unix, zip spec 2.0
 const VERSION_NEEDED = 20;
 const UTF8_FLAG = 0x0800;
 
-/** Read the entries of a zip (no zip64, no encryption): [{ name, data }]. */
+const EOCD_SIGNATURE = 0x06054b50;
+const EOCD_SIZE = 22;
+const ENCRYPTED_FLAG = 0x0001;
+const DATA_DESCRIPTOR_FLAG = 0x0008;
+
+/**
+ * Offset of the end-of-central-directory record: scan backwards from the
+ * end for its signature, and keep the first one whose comment length runs
+ * exactly to the end of the file (the comment itself may hold the bytes of
+ * a signature).
+ */
+function findEndOfCentralDirectory(buf) {
+  for (let p = buf.length - EOCD_SIZE; p >= 0; p--) {
+    if (
+      buf.readUInt32LE(p) === EOCD_SIGNATURE &&
+      p + EOCD_SIZE + buf.readUInt16LE(p + 20) === buf.length
+    ) {
+      return p;
+    }
+  }
+  throw new Error("not a zip file: no end of central directory");
+}
+
+/**
+ * Read the entries of a zip: [{ name, data }]. No zip64, no encryption, no
+ * data descriptors (sizes must be in the headers).
+ */
 export function readZip(buf) {
-  const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  if (eocd < 0) throw new Error("not a zip file: no end of central directory");
+  const eocd = findEndOfCentralDirectory(buf);
   const count = buf.readUInt16LE(eocd + 10);
   let p = buf.readUInt32LE(eocd + 16);
   const entries = [];
   for (let i = 0; i < count; i++) {
     if (buf.readUInt32LE(p) !== 0x02014b50)
       throw new Error("bad central entry");
+    const flags = buf.readUInt16LE(p + 8);
     const method = buf.readUInt16LE(p + 10);
     const compSize = buf.readUInt32LE(p + 20);
     const nameLen = buf.readUInt16LE(p + 28);
@@ -41,6 +67,15 @@ export function readZip(buf) {
     const local = buf.readUInt32LE(p + 42);
     const name = buf.toString("utf8", p + 46, p + 46 + nameLen);
     p += 46 + nameLen + extraLen + commentLen;
+    if (flags & ENCRYPTED_FLAG) {
+      throw new Error(`${name}: encrypted zip entries are not supported`);
+    }
+    if (flags & DATA_DESCRIPTOR_FLAG) {
+      throw new Error(
+        `${name}: data descriptor zip entries are not supported ` +
+          "(sizes must be in the headers)",
+      );
+    }
 
     const start =
       local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
