@@ -1,8 +1,11 @@
 name: Build XPI
 
-# Every push and pull request to main: test, build, keep the XPI as a
-# workflow artifact (Actions tab > run > Artifacts).
-# Pushing a tag vX.Y.Z: the same, then publish a GitHub release with the XPI.
+# Every push and pull request to main: test, build, keep the XPI
+# (tag-declutter-vX.Y.Z.xpi) and update.json as a workflow artifact
+# (Actions tab > run > Artifacts).
+# Pushing a tag vX.Y.Z: the same, then publish a GitHub release with both
+# files attached as built. Installed copies check
+# releases/latest/download/update.json, so they find the new XPI.
 #   1. set "version" in package.json to X.Y.Z and commit
 #   2. git tag vX.Y.Z && git push origin main vX.Y.Z
 
@@ -46,7 +49,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: tag-declutter-xpi
-          path: .scaffold/build/tag-declutter.xpi
+          path: |
+            .scaffold/build/tag-declutter-v*.xpi
+            .scaffold/build/update.json
           if-no-files-found: error
 
   release:
@@ -64,8 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv tag-declutter.xpi "tag-declutter-$GITHUB_REF_NAME.xpi"
-          gh release create "$GITHUB_REF_NAME" "tag-declutter-$GITHUB_REF_NAME.xpi" \
+          gh release create "$GITHUB_REF_NAME" tag-declutter-*.xpi update.json \
             --repo "$GITHUB_REPOSITORY" \
             --title "Tag Declutter $GITHUB_REF_NAME" \
             --generate-notes

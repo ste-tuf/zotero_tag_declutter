@@ -156,7 +156,7 @@ Re-query what you show; call `off()` when the window closes.
 ```sh
 npm install --ignore-scripts   # skip onnxruntime-node's download; not used
 npm test                       # unit tests (Node)
-npm run build                  # .scaffold/build/tag-declutter.xpi
+npm run build                  # .scaffold/build/tag-declutter-vX.Y.Z.xpi
 npm start                      # dev Zotero with hot reload (needs .env, see .env.example)
 npm run test:zotero            # mocha tests inside Zotero
 ```

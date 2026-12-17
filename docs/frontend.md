@@ -35,7 +35,7 @@ The Tag Declutter window (ADR 0004): **Tools › Tag Declutter…** in Zotero op
 npm test                    # includes the UI tests (unit-tests/ui-*.test.ts; ui-app runs the window in happy-dom)
 npm run preview             # .scaffold/preview/index.html: open it in a browser
 npm run preview:snapshots   # static HTML of six states, for screenshots
-npm run build               # .scaffold/build/tag-declutter.xpi
+npm run build               # .scaffold/build/tag-declutter-vX.Y.Z.xpi
 ```
 
 Preview URL parameters: `?search=adher&select=adherence,Adherence`, `?scope=Imported`, `?edit=Imported`, `?queue=1&group=adherence`, `?menu=Imported`, `?history=1`.
