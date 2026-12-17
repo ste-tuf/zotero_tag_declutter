@@ -25,8 +25,12 @@ export default defineConfig({
       description: pkg.description,
       homepage: pkg.homepage,
       buildVersion: pkg.version,
-      buildTime: "{{buildTime}}",
+      // No build time or commit SHA: the XPI must be byte-identical for the
+      // same commit (see scripts/repack-xpi.mjs).
     },
+    // scripts/repack-xpi.mjs re-packs the XPI after this build, then writes
+    // update_hash from the final file.
+    makeUpdateJson: { hash: false },
     prefs: {
       prefix: pkg.config.prefsPrefix,
     },
@@ -34,7 +38,12 @@ export default defineConfig({
       {
         entryPoints: ["src/index.ts"],
         define: {
-          __env__: `"${process.env.NODE_ENV}"`,
+          // "development" only under `zotero-plugin serve`; never "undefined"
+          __env__: JSON.stringify(
+            process.env.NODE_ENV === "development"
+              ? "development"
+              : "production",
+          ),
         },
         bundle: true,
         target: "firefox115",
