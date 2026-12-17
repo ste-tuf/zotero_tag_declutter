@@ -1,14 +1,24 @@
 name: Build XPI
 
-# Every push and pull request to main: test, build, keep the XPI as a
-# workflow artifact (Actions tab > run > Artifacts).
-# Pushing a tag vX.Y.Z: the same, then publish a GitHub release with the XPI.
-#   1. set "version" in package.json to X.Y.Z and commit
+# Every push (any branch) and pull request to main: test, build, keep the
+# XPI (tag-declutter-vX.Y.Z.xpi) and update.json as a workflow artifact
+# (Actions tab > run > Artifacts).
+# Pushing a tag vX.Y.Z: the same, then publish a GitHub release with both
+# files attached as built. Installed copies check
+# releases/latest/download/update.json, so they find the new XPI.
+#   1. npm version X.Y.Z --no-git-tag-version (sets "version" in both
+#      package.json and package-lock.json), then commit both files
 #   2. git tag vX.Y.Z && git push origin main vX.Y.Z
+# The build is reproducible: Node is pinned in .nvmrc, every zip entry is
+# dated with the commit date (SOURCE_DATE_EPOCH), and each run builds twice
+# and fails if the two XPIs or the two update.json files differ. See
+# docs/release.md to rebuild a release.
+# On tags, the release job attests build provenance for the XPI it attaches
+# (check it with gh attestation verify, see README).
 
 on:
   push:
-    branches: ["main"]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
     branches: ["main"]
@@ -21,16 +31,40 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          node-version: 22.x
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
           cache: npm
+
+      - name: Date the build with the commit date
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       - run: npm ci
       - run: npm test
-      - run: npm run build
+
+      - name: Build twice and check the XPI and update.json are byte-identical
+        run: |
+          outputs() {
+            sha256sum .scaffold/build/tag-declutter-v*.xpi .scaffold/build/update.json
+          }
+          rm -rf .scaffold/build
+          npm run build
+          first=$(outputs)
+          rm -rf .scaffold/build
+          npm run build
+          second=$(outputs)
+          echo "first build:"
+          echo "$first"
+          echo "second build:"
+          echo "$second"
+          if [ "$first" != "$second" ]; then
+            echo "::error::the build is not reproducible: two builds of the same commit gave a different XPI or update.json"
+            exit 1
+          fi
 
       - name: Check the tag matches package.json
         if: startsWith(github.ref, 'refs/tags/v')
@@ -41,29 +75,43 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: tag-declutter-xpi
-          path: .scaffold/build/tag-declutter.xpi
+          path: |
+            .scaffold/build/tag-declutter-v*.xpi
+            .scaffold/build/update.json
           if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
+    # Only this job may sign: id-token and attestations are for the
+    # provenance attestation, contents for creating the release.
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: tag-declutter-xpi
+
+      # Attest the exact file attached to the release below.
+      # Check a download with:
+      #   gh attestation verify tag-declutter-vX.Y.Z.xpi --repo ste-tuf/zotero_tag_declutter
+      - name: Attest build provenance of the XPI
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: tag-declutter-${{ github.ref_name }}.xpi
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv tag-declutter.xpi "tag-declutter-$GITHUB_REF_NAME.xpi"
-          gh release create "$GITHUB_REF_NAME" "tag-declutter-$GITHUB_REF_NAME.xpi" \
+          gh release create "$GITHUB_REF_NAME" "tag-declutter-$GITHUB_REF_NAME.xpi" update.json \
             --repo "$GITHUB_REPOSITORY" \
             --title "Tag Declutter $GITHUB_REF_NAME" \
             --generate-notes

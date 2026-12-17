@@ -69,9 +69,12 @@ npm run screenshots  # refresh docs/images/*.png (needs Chrome or Chromium)
 `npm run screenshots` takes the README images from the browser preview, on a
 sample library.
 
-To publish a release, set `version` in `package.json`, commit, then push a
-matching tag (`git tag v0.1.0 && git push origin main v0.1.0`). GitHub
-Actions builds the XPI and attaches it to a new release.
+To publish a release, set the version with
+`npm version 0.1.1 --no-git-tag-version` (it updates both `package.json` and
+`package-lock.json`), commit both files, then push a matching tag (`git tag v0.1.1 && git push origin main v0.1.1`). GitHub
+Actions builds the XPI and attaches it, with its `update.json`, to a new
+release. Installed copies (v0.1.1 and later) find the new version there and
+update themselves.
 
 ## Support
 

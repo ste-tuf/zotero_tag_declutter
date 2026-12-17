@@ -7,10 +7,16 @@ export default defineConfig({
   name: pkg.config.addonName,
   id: pkg.config.addonID,
   namespace: pkg.config.addonRef,
-  // Local plugin: no update server. Zotero refuses to install an XPI whose
-  // update_url is not a valid URL (an empty string fails), so point it at
-  // localhost: Zotero's update check then fails quietly.
-  updateURL: "https://localhost/tag-declutter/update.json",
+  // Each GitHub release attaches its own update.json. GitHub redirects
+  // releases/latest to the newest non-prerelease release, so installed copies
+  // always see the newest version. The scaffold fills {{owner}} and {{repo}}
+  // from package.json repository.url.
+  updateURL:
+    "https://github.com/{{owner}}/{{repo}}/releases/latest/download/update.json",
+  // The scaffold does not template xpiName, so build the versioned name here.
+  xpiName: `tag-declutter-v${pkg.version}`,
+  xpiDownloadLink:
+    "https://github.com/{{owner}}/{{repo}}/releases/download/v{{version}}/{{xpiName}}.xpi",
 
   build: {
     assets: ["addon/**/*.*"],
@@ -20,8 +26,12 @@ export default defineConfig({
       description: pkg.description,
       homepage: pkg.homepage,
       buildVersion: pkg.version,
-      buildTime: "{{buildTime}}",
+      // No build time or commit SHA: the XPI must be byte-identical for the
+      // same commit (see scripts/repack-xpi.mjs).
     },
+    // scripts/repack-xpi.mjs re-packs the XPI after this build, then writes
+    // update_hash from the final file.
+    makeUpdateJson: { hash: false },
     prefs: {
       prefix: pkg.config.prefsPrefix,
     },
@@ -29,7 +39,12 @@ export default defineConfig({
       {
         entryPoints: ["src/index.ts"],
         define: {
-          __env__: `"${process.env.NODE_ENV}"`,
+          // "development" only under `zotero-plugin serve`; never "undefined"
+          __env__: JSON.stringify(
+            process.env.NODE_ENV === "development"
+              ? "development"
+              : "production",
+          ),
         },
         bundle: true,
         target: "firefox115",

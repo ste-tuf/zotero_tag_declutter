@@ -5,7 +5,7 @@
   "description": "Understand and clean the tags of a personal Zotero library",
   "config": {
     "addonName": "Tag Declutter",
-    "addonID": "tag-declutter@zotero-tag-declutter.local",
+    "addonID": "zotero-tag-declutter@ste-tuf.github.io",
     "addonRef": "tagdeclutter",
     "addonInstance": "TagDeclutter",
     "prefsPrefix": "extensions.zotero.tagdeclutter"
@@ -20,7 +20,7 @@
   "scripts": {
     "prepare:ort": "node scripts/copy-ort.mjs",
     "start": "npm run prepare:ort && zotero-plugin serve",
-    "build": "npm run prepare:ort && zotero-plugin build && tsc --noEmit",
+    "build": "npm run prepare:ort && zotero-plugin build && tsc --noEmit && node scripts/repack-xpi.mjs",
     "test:unit": "vitest run",
     "test:zotero": "zotero-plugin test",
     "test": "vitest run",
