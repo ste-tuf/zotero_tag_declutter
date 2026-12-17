@@ -11,3 +11,4 @@ The tool is a Zotero 10 plugin built from `windingwind/zotero-plugin-template` (
 ## Consequences
 
 - The semantic-similarity model (`paraphrase-multilingual-MiniLM-L12-v2`) runs inside Zotero through transformers.js (ONNX/WASM). It is not bundled: the user downloads it once and points the plugin at the folder. If transformers.js cannot run inside Zotero, the fallback is a local model server on `localhost`.
+- Zotero itself checks the latest GitHub release's `update.json` for plugin updates, as it does for any add-on with an update URL. The plugin still makes no network calls of its own.

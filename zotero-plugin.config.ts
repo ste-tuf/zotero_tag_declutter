@@ -7,10 +7,15 @@ export default defineConfig({
   name: pkg.config.addonName,
   id: pkg.config.addonID,
   namespace: pkg.config.addonRef,
-  // Local plugin: no update server. Zotero refuses to install an XPI whose
-  // update_url is not a valid URL (an empty string fails), so point it at
-  // localhost: Zotero's update check then fails quietly.
-  updateURL: "https://localhost/tag-declutter/update.json",
+  // Each GitHub release attaches its own update.json. GitHub redirects
+  // releases/latest to the newest non-prerelease release, so installed copies
+  // always see the newest version.
+  updateURL:
+    "https://github.com/ste-tuf/zotero_tag_declutter/releases/latest/download/update.json",
+  // The scaffold does not template xpiName, so build the versioned name here.
+  xpiName: `tag-declutter-v${pkg.version}`,
+  xpiDownloadLink:
+    "https://github.com/ste-tuf/zotero_tag_declutter/releases/download/v{{version}}/{{xpiName}}.xpi",
 
   build: {
     assets: ["addon/**/*.*"],
