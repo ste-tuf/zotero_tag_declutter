@@ -15,4 +15,12 @@ describe("release config", () => {
       "https://github.com/ste-tuf/zotero_tag_declutter/releases/download/v{{version}}/{{xpiName}}.xpi",
     );
   });
+
+  it("puts no build time in the add-on files", () => {
+    expect(config.build?.define).not.toHaveProperty("buildTime");
+  });
+
+  it("leaves update_hash to the re-pack step, not the scaffold", () => {
+    expect(config.build?.makeUpdateJson?.hash).toBe(false);
+  });
 });
